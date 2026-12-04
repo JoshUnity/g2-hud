@@ -1,0 +1,72 @@
+BEGIN:VCARD
+VERSION:3.0
+PRODID:-//Apple Inc.//macOS 15.0//EN
+N:Chen;Sarah;;;
+FN:Sarah Chen
+ORG:Northwind Traders\, Inc.;Procurement
+TITLE:Head of procurement\, EMEA and
+  the Americas
+EMAIL;type=INTERNET;type=WORK;type=pref:sarah.chen@northwind.example
+TEL;type=CELL;type=VOICE;type=pref:+31 6 5550 1234
+item1.ADR;type=WORK;type=pref:;;Keizersgracht 12;Amsterdam;NH;1015 CJ;Netherlands
+item1.X-ABADR:nl
+item2.URL;type=pref:https\://northwind.example/team/sarah
+item2.X-ABLabel:_$!<HomePage>!$_
+URL:javascript:alert(1)
+NOTE:Gate code 4411. Allergic to nuts.
+BDAY:1988-03-14
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+N:Okafor;Daniel;;;
+FN:Daniel Okafor
+TITLE:Architect
+BDAY;X-APPLE-OMIT-YEAR=1604:1604-07-02
+TEL;type=HOME:020 555 0199
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+FN:Dr. Mira Østergård
+N:Østergård;Mira;;Dr.;
+ORG:Fjord Labs
+TITLE:Research lead
+BDAY:--0921
+ADR;TYPE=home;LABEL="Fjordvej 3\nAarhus; Denmark: north":;;Fjordvej 3;Aarhus;;8000;Denmark
+EMAIL:mira@fjordlabs.example
+URL:http://fjordlabs.example/mira
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+N:;;;;
+FN:Harbour Dental
+ORG:Harbour Dental;
+X-ABShowAs:COMPANY
+TEL;type=WORK:+31 20 555 0100
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+N:;Mum;;;
+FN:Mum
+TEL;type=CELL:+31 6 5550 0000
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+N:Chen;Sarah;;;
+FN:Sarah Chen
+TITLE:Old title
+BDAY:19880314
+URL:https://example.org/sarah
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+FN:Bartholomew Maximilian Alexander Featherstonehaugh-Cholmondeley the Third
+N:Featherstonehaugh-Cholmondeley the Third;Bartholomew Maximilian Alexander;;;
+ORG:Long Names Ltd
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+N:Visser;Tom;;;
+FN:Tom Visser
+TEL;type=CELL:+31 6 5550 7777
+EMAIL:tom@visser.example
+END:VCARD

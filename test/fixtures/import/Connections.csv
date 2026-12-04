@@ -1,0 +1,10 @@
+Notes:
+"When exporting your connection data, you may notice that some of the email addresses are missing. You will only see email addresses for connections who allowed their connections to see or download their email address. ""Learn more"", here."
+
+First Name,Last Name,URL,Email Address,Company,Position,Connected On
+Sarah,Chen,https://www.linkedin.com/in/sarah-chen-00000001,sarah.chen@northwind.example,"Northwind Traders, Inc.","Head of procurement, EMEA",14 Mar 2024
+Priya,"Raman, PhD",https://www.linkedin.com/in/priya-raman-00000002,,"Acme ""Rocket"" Labs",Staff engineer,02 Jan 2023
+,,,,,,05 May 2022
+Liam,Novak,javascript:alert(1),liam@novak.example,,Founder,31 Dec 2021
+Sarah,Chen,https://www.linkedin.com/in/sarah-chen-duplicate,,Other Co,Other role,01 Feb 2020
+Cher,,https://www.linkedin.com/in/cher-00000003,,Solo,Singer,01 Feb 2020

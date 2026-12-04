@@ -1,16 +1,13 @@
 import { homedir } from "node:os";
 import type { RawData, WebSocket } from "ws";
 import { ClientMessageSchema, speakerFromCode, type CodeHub, type ServerMessage } from "../src/core/protocol";
+import { CAP_NOTE, DISCARD_NOTE, MAX_RECORDING_MS, MAX_TABS } from "../src/core/codekit";
 import { Coder } from "./coder";
 import { log } from "./log";
 import { Segmenter, type Segment } from "./segmenter";
 import { transcribe } from "./whisper";
 
-export const MAX_TABS = 6;
-/** A hold that lasts this long is thrown away: its release was lost. Above the page's own limit (MAX_HOLD_MS). */
-export const MAX_RECORDING_MS = 90_000;
-export const DISCARD_NOTE = "Recording stopped. Nothing was sent. Hold and speak again.";
-export const CAP_NOTE = `Recording stopped after ${MAX_RECORDING_MS / 1000} seconds. Nothing was sent. Hold and speak again.`;
+export { CAP_NOTE, DISCARD_NOTE, MAX_RECORDING_MS, MAX_TABS };
 
 /**
  * The Code tabs, shared by every connection, so a reconnect (phone locked) keeps

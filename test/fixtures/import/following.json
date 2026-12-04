@@ -1,0 +1,23 @@
+{
+  "relationships_following": [
+    {
+      "title": "",
+      "media_list_data": [],
+      "string_list_data": [{ "href": "https://www.instagram.com/sarah.chen_88", "value": "sarah.chen_88", "timestamp": 1700000000 }]
+    },
+    {
+      "title": "",
+      "media_list_data": [],
+      "string_list_data": [{ "href": "https://www.instagram.com/harbour.coffee", "value": "harbour.coffee", "timestamp": 1700000100 }]
+    },
+    {
+      "title": "danielokafor",
+      "string_list_data": [{ "href": "https://www.instagram.com/_u/danielokafor", "timestamp": 1700000200 }]
+    },
+    {
+      "title": "",
+      "media_list_data": [],
+      "string_list_data": [{ "href": "https://www.instagram.com/x9_", "value": "x9_", "timestamp": 1700000300 }]
+    }
+  ]
+}

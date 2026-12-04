@@ -1,0 +1,290 @@
+/*
+ * The Sight phone page, in the Even Realities look of the other apps' set-up screens (src/store/setup/setup.css):
+ * a grey page, white cards, black for the chosen thing, yellow only for the toast, green and red only for status.
+ * No shadows, no gradients. The lens card is black, with the G2's green for the light on the lens.
+ * Every colour, radius, size and curve is a token. Only transform and opacity animate.
+ */
+:root {
+  /* Text */
+  --tc-1st: #232323;
+  --tc-2nd: #7b7b7b;
+  --tc-highlight: #ffffff;
+  --tc-red: #ff453a;
+  --tc-green: #4bb956;
+  /* Backgrounds */
+  --bc-1st: #ffffff;
+  --bc-2nd: #f6f6f6;
+  --bc-3rd: #eeeeee;
+  --bc-4th: #e4e4e4;
+  --bc-highlight: #232323;
+  --bc-accent: #fef991;
+  /* The lens */
+  --lens-glass: #000000;
+  --lens-ink: rgb(92, 255, 128);
+  --lens-rim: #3a3a3a;
+  /* Interaction */
+  --hover-white: #f6f6f6;
+  --hover-black: #3a3a3a;
+  --hover-accent: rgba(35, 35, 35, 0.08);
+  --focus: #232323;
+  --line: #eeeeee;
+  /* Shape */
+  --radius: 6px;
+  --radius-inner: 4px;
+  --margin: 12px;
+  --inset: 16px;
+  --gap-item: 6px;
+  --gap-card: 12px;
+  --gap-section: 24px;
+  --target: 48px;
+  --bar: 60px;
+  --row: 56px;
+  /* Type */
+  --font: "FK Grotesk Neue", -apple-system, BlinkMacSystemFont, sans-serif;
+  /* Motion */
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-pop: cubic-bezier(0.3, 0.9, 0.3, 1);
+  color-scheme: light;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+p, h1, h2 { margin: 0; }
+
+body {
+  margin: 0;
+  background: var(--bc-3rd);
+  color: var(--tc-1st);
+  font: 300 15px/normal var(--font);
+  letter-spacing: -0.15px;
+  -webkit-text-size-adjust: 100%;
+  -webkit-font-smoothing: antialiased;
+}
+button { font: inherit; letter-spacing: inherit; color: inherit; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+
+.setup {
+  width: 100%;
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 0 var(--margin) calc(96px + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+}
+
+/* ---- Entrance: opacity and a short rise ---- */
+.rise {
+  opacity: 0;
+  transform: translateY(10px);
+  animation: rise 0.45s var(--ease-out) forwards;
+  animation-delay: calc(var(--i, 0) * 42ms);
+}
+@keyframes rise { to { opacity: 1; transform: none; } }
+
+/* ---- Header bar: the app name, centred ---- */
+.bar { height: var(--bar); display: flex; align-items: center; justify-content: center; }
+.bar h1 { font-size: 17px; font-weight: 400; letter-spacing: -0.17px; }
+
+/* ---- The lens card: the mark, what the glasses show, and a picture of the lens ---- */
+.lens {
+  padding: var(--inset);
+  display: grid;
+  gap: var(--inset);
+  background: var(--bc-highlight);
+  color: var(--tc-highlight);
+  border-radius: var(--radius);
+}
+.lens-top { display: flex; align-items: center; gap: var(--inset); }
+.mark { width: 48px; height: 48px; flex: none; image-rendering: pixelated; }
+.lens-text { min-width: 0; display: grid; gap: 2px; }
+.lens-over { font-size: 11px; font-weight: 400; letter-spacing: -0.11px; }
+.lens-line { font-size: 17px; font-weight: 300; letter-spacing: -0.17px; }
+.glass {
+  position: relative;
+  aspect-ratio: 2 / 1;
+  background: var(--lens-glass);
+  border: 1px solid var(--lens-rim);
+  border-radius: var(--radius-inner);
+  overflow: hidden;
+}
+.glass-pixels { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; }
+/* The glasses font sits at x 32 on a 576 px lens: 5.56 % of the width. */
+.glass-status {
+  position: absolute;
+  left: 5.56%;
+  top: 1%;
+  color: var(--lens-ink);
+  opacity: 0.8;
+  font-size: clamp(8px, 2.4vw, 12px);
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+/* ---- The status card: one word of state, one sentence ---- */
+.state {
+  margin-top: var(--gap-card);
+  padding: var(--inset);
+  display: grid;
+  justify-items: start;
+  gap: var(--gap-item);
+  background: var(--bc-1st);
+  border-radius: var(--radius);
+}
+.state-kind { min-height: 16px; display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 400; letter-spacing: -0.13px; color: var(--tc-2nd); }
+.dot { width: 8px; height: 8px; flex: none; background: var(--tc-2nd); }
+.state[data-kind="starting"] .dot { background: var(--tc-1st); }
+.state[data-kind="live"] .state-kind { color: var(--tc-green); }
+.state[data-kind="live"] .dot { background: var(--tc-green); }
+.state[data-kind="problem"] .state-kind { color: var(--tc-red); }
+.state[data-kind="problem"] .dot { background: var(--tc-red); }
+.state-head { min-height: 24px; font-size: 20px; font-weight: 400; letter-spacing: -0.6px; }
+.state.is-long .state-head { font-size: 15px; font-weight: 300; letter-spacing: -0.15px; }
+
+/* ---- Groups: a small title, then the content ---- */
+.groups { margin-top: var(--gap-section); display: grid; gap: var(--gap-section); }
+.group { display: grid; gap: var(--gap-item); }
+.group-title { padding: 0 4px; font-size: 13px; font-weight: 400; letter-spacing: -0.13px; color: var(--tc-2nd); }
+
+/* ---- Reticle tiles: the chosen one is black ---- */
+.opts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--gap-item); }
+.opt {
+  min-height: var(--target);
+  margin: 0;
+  padding: 8px 6px 10px;
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 400;
+  letter-spacing: -0.13px;
+  color: var(--tc-1st);
+  background-color: var(--bc-1st);
+  border: 0;
+  border-radius: var(--radius);
+  cursor: pointer;
+  transition: background-color 0.15s ease, transform 0.12s ease;
+}
+.opt-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.thumb { width: 100%; max-width: 64px; aspect-ratio: 1; background: var(--lens-glass); border-radius: var(--radius-inner); }
+.opt[aria-pressed="true"] { background-color: var(--bc-highlight); color: var(--tc-highlight); }
+@media (hover: hover) {
+  .opt[aria-pressed="false"]:hover { background-color: var(--hover-white); }
+  .opt[aria-pressed="true"]:hover { background-color: var(--hover-black); }
+}
+.opt:active { transform: scale(0.97); }
+
+/* ---- Light: a segmented control with a sliding thumb ---- */
+.seg {
+  --count: 3;
+  --at: 0;
+  position: relative;
+  display: flex;
+  padding: 4px;
+  background: var(--bc-4th);
+  border-radius: var(--radius);
+}
+.seg-thumb {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 4px;
+  width: calc((100% - 8px) / var(--count));
+  background: var(--bc-1st);
+  border-radius: var(--radius-inner);
+  transform: translateX(calc(var(--at) * 100%));
+  transition: transform 0.28s var(--ease-pop);
+}
+.seg-btn {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 40px;
+  margin: 0;
+  padding: 0 8px;
+  font-size: 13px;
+  font-weight: 400;
+  letter-spacing: -0.13px;
+  white-space: nowrap;
+  color: var(--tc-2nd);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-inner);
+  cursor: pointer;
+  transition: color 0.15s ease, transform 0.12s ease;
+}
+.seg-btn[aria-pressed="true"] { color: var(--tc-1st); }
+.seg-btn:active { transform: scale(0.97); }
+@media (hover: hover) { .seg-btn[aria-pressed="false"]:hover { color: var(--tc-1st); } }
+
+/* ---- Gestures: a white card of rows with no gap ---- */
+.list { display: grid; background: var(--bc-1st); border-radius: var(--radius); }
+.row {
+  position: relative;
+  min-height: var(--row);
+  padding: 10px var(--inset);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.row + .row::before { content: ""; position: absolute; top: 0; left: var(--inset); right: var(--inset); height: 1px; background: var(--line); }
+.row-title { flex: 1; font-size: 15px; font-weight: 400; letter-spacing: -0.15px; }
+.row-value { font-size: 13px; font-weight: 400; letter-spacing: -0.13px; color: var(--tc-2nd); text-align: right; }
+
+/* ---- Toast: yellow, at the bottom, with Undo ---- */
+.toasts {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: calc(12px + env(safe-area-inset-bottom));
+  z-index: 30;
+  display: flex;
+  justify-content: center;
+  padding: 0 var(--margin);
+  pointer-events: none;
+}
+.toast {
+  pointer-events: auto;
+  width: 100%;
+  max-width: 456px;
+  min-height: var(--target);
+  padding: 4px 8px 4px var(--inset);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: var(--bc-accent);
+  color: var(--tc-1st);
+  border-radius: var(--radius);
+  font-size: 15px;
+  font-weight: 400;
+  letter-spacing: -0.15px;
+  animation: pop 0.3s var(--ease-pop) both;
+}
+@keyframes pop { from { opacity: 0; transform: translateY(12px) scale(0.96); } }
+.toast-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.btn-text {
+  flex: none;
+  min-height: 40px;
+  min-width: 48px;
+  padding: 0 8px;
+  background-color: transparent;
+  border: 0;
+  border-radius: var(--radius);
+  font-size: 15px;
+  font-weight: 400;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+  transition: background-color 0.15s ease, transform 0.12s ease;
+}
+@media (hover: hover) { .btn-text:hover { background-color: var(--hover-accent); } }
+.btn-text:active { transform: scale(0.97); }
+
+:is(.opt, .seg-btn, .btn-text):focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+@media (min-width: 768px) {
+  .setup { padding-top: 24px; }
+}
+
+/* ---- Reduced motion: no animation, no transition ---- */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}

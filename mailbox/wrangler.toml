@@ -1,0 +1,18 @@
+# The vault mailbox relay: one Worker, one SQLite-backed Durable Object per room. See README.md.
+name = "g2hud-mailbox"
+main = "src/worker.ts"
+compatibility_date = "2026-11-01"
+workers_dev = true
+
+[[durable_objects.bindings]]
+name = "ROOMS"
+class_name = "MailboxRoom"
+
+# SQLite storage is the only Durable Object backend on the Workers Free plan.
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["MailboxRoom"]
+
+# Invocation logs would record full URLs (whole room ids). Our own one-line logs show in `npx wrangler tail`.
+[observability]
+enabled = false

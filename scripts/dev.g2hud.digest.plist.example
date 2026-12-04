@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  A macOS launchd agent that runs the nightly vault digest (npm run digest) every day at 21:30.
+
+  Install:
+    1. Replace the two placeholders below:
+         __REPO_PATH__  the full path of this repository, for example /Users/you/g2-hud
+         __NPM_PATH__   the full path of npm: run `which npm` to get it
+       If node is not in /usr/local/bin or /opt/homebrew/bin, add its folder to PATH below.
+    2. cp scripts/dev.g2hud.digest.plist.example ~/Library/LaunchAgents/dev.g2hud.digest.plist
+    3. launchctl load ~/Library/LaunchAgents/dev.g2hud.digest.plist
+
+  Run it once now:  launchctl start dev.g2hud.digest
+  Remove:           launchctl unload ~/Library/LaunchAgents/dev.g2hud.digest.plist
+                    rm ~/Library/LaunchAgents/dev.g2hud.digest.plist
+
+  The job reads .env in the repository (OBSIDIAN_VAULT, ANTHROPIC_API_KEY, HUD_USER_NAME, STALE_DAYS).
+  If the Mac sleeps at 21:30, launchd runs the job when the Mac wakes.
+  The log is at /tmp/dev.g2hud.digest.log.
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>dev.g2hud.digest</string>
+  <key>WorkingDirectory</key>
+  <string>__REPO_PATH__</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>__NPM_PATH__</string>
+    <string>run</string>
+    <string>digest</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin</string>
+  </dict>
+  <key>StartCalendarInterval</key>
+  <dict>
+    <key>Hour</key>
+    <integer>21</integer>
+    <key>Minute</key>
+    <integer>30</integer>
+  </dict>
+  <key>StandardOutPath</key>
+  <string>/tmp/dev.g2hud.digest.log</string>
+  <key>StandardErrorPath</key>
+  <string>/tmp/dev.g2hud.digest.log</string>
+</dict>
+</plist>

@@ -1,3 +1,4 @@
+import { createLocalServer } from "../store/backend";
 import { ServerMessageSchema, type ClientMessage, type ServerMessage } from "./protocol";
 
 export type Server = {
@@ -16,12 +17,15 @@ export const MISSING_KEY_MESSAGE = "No pairing key in the page URL. Open the app
  * The pairing key comes from "k" in the page URL (put there by scripts/open.mjs) and goes
  * on the WebSocket URL. A browser cannot see the server's 401, so a page with no key at all
  * does not try: it reports MISSING_KEY_MESSAGE as an "error" message instead.
+ * In the store build there is no server: an in-page engine answers instead (src/store/backend.ts).
  */
 export function connectServer(
   onMessage: (message: ServerMessage) => void,
   onConnected: (connected: boolean) => void,
   app?: string,
 ): Server {
+  // Written out (not `STORE`) so the sideload build drops the store code: see src/core/build.ts.
+  if (import.meta.env.VITE_STORE === "1") return createLocalServer(onMessage, onConnected, app);
   let socket: WebSocket | null = null;
   let closed = false;
   const params = new URLSearchParams();

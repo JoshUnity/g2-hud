@@ -1,5 +1,8 @@
 import { z } from "zod";
+import { cleanTranscript } from "../src/core/transcript";
 import { SAMPLE_RATE } from "./segmenter";
+
+export { cleanTranscript };
 
 /** whisper.cpp's whisper-server, started by `npm run dev`. */
 const WHISPER_URL = process.env.WHISPER_URL ?? "http://127.0.0.1:8178/inference";
@@ -7,7 +10,7 @@ const WHISPER_URL = process.env.WHISPER_URL ?? "http://127.0.0.1:8178/inference"
 const ResponseSchema = z.object({ text: z.string() });
 
 /** Wraps 16-bit mono PCM in a WAV header. */
-export function toWav(pcm: Buffer, sampleRate = SAMPLE_RATE): Buffer {
+export function toWav(pcm: Uint8Array, sampleRate = SAMPLE_RATE): Buffer {
   const header = Buffer.alloc(44);
   header.write("RIFF", 0, "ascii");
   header.writeUInt32LE(36 + pcm.length, 4);
@@ -25,21 +28,18 @@ export function toWav(pcm: Buffer, sampleRate = SAMPLE_RATE): Buffer {
   return Buffer.concat([header, pcm]);
 }
 
-/** Removes Whisper's non-speech markers such as "[BLANK_AUDIO]" or "(music)". */
-export function cleanTranscript(text: string): string {
-  return text
-    .replace(/\[[^\]]*\]|\([^)]*\)/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
 export class WhisperUnavailableError extends Error {}
 
-export async function transcribe(pcm: Buffer): Promise<string> {
+/**
+ * `prompt`: the initial prompt (whisper.cpp server's `prompt` field): how the vault spells its people's names, so
+ * "Katrin" is not written "Catrin". Whisper reads at most 224 tokens of it; keep it under 800 characters.
+ */
+export async function transcribe(pcm: Uint8Array, prompt = ""): Promise<string> {
   const form = new FormData();
   form.append("file", new Blob([new Uint8Array(toWav(pcm))], { type: "audio/wav" }), "audio.wav");
   form.append("response_format", "json");
   form.append("temperature", "0.0");
+  if (prompt) form.append("prompt", prompt);
   let response: Response;
   try {
     response = await fetch(WHISPER_URL, { method: "POST", body: form, signal: AbortSignal.timeout(20_000) });

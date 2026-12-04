@@ -1,5 +1,5 @@
 import { log } from "./log";
-import type { BlockedNote, VaultNote } from "./vault";
+import type { BlockedNote, NoteItem, VaultNote } from "./vault";
 
 export const MAX_SUBJECTS = 3, MAX_NOTES = 6, RECALL_CHARS = 1_600, CUE_GAP_MS = 20_000, PERSON_MS = 3_600_000;
 
@@ -8,14 +8,31 @@ export type Subject = {
   kind: "person" | "topic";
   name: string;
   note: VaultNote | null;
+  /** How many meeting notes name this subject (`meetings` keeps only the newest 3). */
+  met?: number;
   /** Newest first, at most 3. */
   meetings: { note: VaultNote; firstNameOnly: boolean }[];
   /** Newest first, at most 5. */
   tasks: { text: string; from: string; date: number | null }[];
+  /** Importer-only notes of the same person, merged into this one (see buildIndex). */
+  merged?: VaultNote[];
 };
 export type NameEntry = { id: string | null; rank: number; rule: "any" | "cap" | "capMid" };
-export type RecallIndex = { subjects: Map<string, Subject>; names: Map<string, NameEntry>; notes: number };
-export type Cue = { name: string; facts: string[] };
+/**
+ * `notes`: all notes read. `quotable`: those recall may quote (not the wearer's own).
+ * `own`: paths of the wearer's own notes; `blocked`: paths of notes marked recall: false. Absent on hand-made indexes.
+ */
+export type RecallIndex = {
+  subjects: Map<string, Subject>;
+  names: Map<string, NameEntry>;
+  notes: number;
+  quotable: number;
+  own?: Set<string>;
+  blocked?: Set<string>;
+};
+/** The lens card of a person; a part the vault has nothing for is left out. */
+export type Card = { lead?: string; met?: number; seen?: string; last?: string; open?: string; labels?: { title?: string; seen?: string; last?: string; open?: string } };
+export type Cue = { name: string; facts: string[]; card?: Card };
 export type RecallContext = { text: string; paths: string[] };
 export const NO_RECALL: RecallContext = { text: "", paths: [] };
 
@@ -60,8 +77,8 @@ const isoDay = (ms: number) => {
   const d = new Date(ms);
   return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
 };
-const stripStamp = (title: string) => title.replace(/^\d{4}-\d{2}-\d{2}(?: \d{2}-\d{2})?\s+/, "") || title;
-const when = (note: VaultNote) => note.date ?? note.mtimeMs;
+export const stripStamp = (title: string) => title.replace(/^\d{4}-\d{2}-\d{2}(?: \d{2}-\d{2})?\s+/, "") || title;
+export const when = (note: VaultNote) => note.date ?? note.mtimeMs;
 
 /** The subjects, their names and what each one links to. Pure; rebuilt after every vault change. */
 export function buildIndex(notes: Iterable<VaultNote>, blocked: Iterable<BlockedNote>, self: string[]): RecallIndex {
@@ -96,7 +113,11 @@ export function buildIndex(notes: Iterable<VaultNote>, blocked: Iterable<Blocked
   };
 
   // Blocked names first, at the top rank: nothing replaces them, so they never match.
-  for (const note of blocked) for (const name of note.names) register(name, null, RANK_BLOCKED);
+  const blockedPaths = new Set<string>();
+  for (const note of blocked) {
+    blockedPaths.add(note.path);
+    for (const name of note.names) register(name, null, RANK_BLOCKED);
+  }
 
   const all = [...notes];
   // The wearer's own note: when its title or an alias is the wearer, all its names are the wearer's.
@@ -107,9 +128,36 @@ export function buildIndex(notes: Iterable<VaultNote>, blocked: Iterable<Blocked
     const own = [note.title, ...note.aliases].map(fold).filter(Boolean);
     if (own.some((key) => wearer.has(key))) for (const key of own) selfNames.add(key);
   }
+  // An importer-only person note (a stub) whose title is a name of exactly one richer person note is that person:
+  // its name, its lines and its links go to the richer note's subject. A name of a note is its title, an alias, or
+  // the first word of either when it has more than one.
+  const claims = new Map<string, Set<VaultNote>>();
+  for (const note of all) {
+    if (note.kind !== "person" || note.stub || selfNames.has(fold(note.title))) continue;
+    for (const name of [note.title, ...note.aliases]) {
+      const key = fold(name);
+      for (const k of key.includes(" ") ? [key, firstWord(key)] : [key]) {
+        if (!k) continue;
+        let set = claims.get(k);
+        if (!set) claims.set(k, (set = new Set()));
+        set.add(note);
+      }
+    }
+  }
+  const mergeInto = new Map<VaultNote, VaultNote>();
+  for (const note of all) {
+    if (note.kind !== "person" || !note.stub) continue;
+    const key = fold(note.title);
+    const set = claims.get(key);
+    if (key && !selfNames.has(key) && set?.size === 1) mergeInto.set(note, [...set][0]!);
+  }
+  /** The wearer's own notes: nothing of them is attached to a subject. */
+  const ownPaths = new Set<string>();
   for (const note of all) {
     if (note.kind !== "person" && note.kind !== "note") continue;
+    if (mergeInto.has(note)) continue;
     const key = fold(note.title);
+    if (key && selfNames.has(key)) ownPaths.add(note.path);
     if (!key || selfNames.has(key)) continue;
     if (note.kind === "note" && key.split(" ").length < 2 && note.aliases.length === 0) continue;
     const id = "n:" + note.path;
@@ -120,6 +168,15 @@ export function buildIndex(notes: Iterable<VaultNote>, blocked: Iterable<Blocked
     if (note.kind === "person" && note.title.trim().split(/\s+/).length >= 2) register(firstWord(note.title), id, RANK_DERIVED);
   }
 
+  for (const [stub, rich] of mergeInto) {
+    const subject = subjects.get("n:" + rich.path);
+    if (!subject) continue;
+    (subject.merged ??= []).push(stub);
+    register(stub.title, subject.id, RANK_TITLE);
+    for (const alias of stub.aliases) register(alias, subject.id, RANK_ALIAS);
+    if (stub.title.trim().split(/\s+/).length >= 2) register(firstWord(stub.title), subject.id, RANK_DERIVED);
+  }
+
   const meetings = all.filter((note) => note.kind === "meeting").sort((a, b) => when(b) - when(a));
   for (const meeting of meetings) {
     const attached = new Set<string>();
@@ -127,6 +184,7 @@ export function buildIndex(notes: Iterable<VaultNote>, blocked: Iterable<Blocked
       const subject = subjects.get(id);
       if (!subject || attached.has(id)) return;
       attached.add(id);
+      subject.met = (subject.met ?? 0) + 1;
       if (subject.meetings.length < MAX_MEETINGS) subject.meetings.push({ note: meeting, firstNameOnly });
     };
     for (const person of meeting.people) {
@@ -149,9 +207,9 @@ export function buildIndex(notes: Iterable<VaultNote>, blocked: Iterable<Blocked
     }
   }
 
-  const index: RecallIndex = { subjects, names, notes: all.length };
+  const index: RecallIndex = { subjects, names, notes: all.length, quotable: all.length - ownPaths.size, own: ownPaths, blocked: blockedPaths };
   for (const note of all) {
-    if (note.kind === "meeting" || note.tasks.length === 0) continue;
+    if (note.kind === "meeting" || note.tasks.length === 0 || ownPaths.has(note.path)) continue;
     const own = subjects.has("n:" + note.path) ? "n:" + note.path : null;
     for (const text of note.tasks) {
       const ids = new Set(findSubjects(index, text, false));
@@ -215,33 +273,224 @@ export function findSubjects(index: RecallIndex, text: string, typed = false): s
   return out;
 }
 
+// ---- Sound-alike names (speech-to-text writes "Catrin" for "Katrin") ----------------------------------------------
+
+/**
+ * The sound-alike key of a folded name, word by word: "ph" is "f", "ck", "c" and "q" are "k", "y" is "i", a doubled
+ * letter is one letter, and an "h" at the end of a word goes. So "Catrin" and "Katrin", "Stephy" and "Steffi",
+ * "Sarah" and "Sara", "Phillip" and "Filip" share a key.
+ */
+export function soundKey(key: string): string {
+  return key
+    .split(" ")
+    .map((w) => w.replace(/ph/g, "f").replace(/ck/g, "k").replace(/[cq]/g, "k").replace(/y/g, "i").replace(/(.)\1+/g, "$1").replace(/(.)h$/, "$1"))
+    .join(" ");
+}
+
+type Sounds = {
+  /** Sound key → the person names with it (and whether a blocked name has it too). */
+  byKey: Map<string, { people: { id: string; rule: NameEntry["rule"] }[]; blocked: boolean }>;
+  /** Subject id → how connected it is: meetings, links in and out, and a note of its own. */
+  weight: Map<string, number>;
+};
+const soundMemo = new WeakMap<RecallIndex, Sounds>();
+
+function soundsOf(index: RecallIndex): Sounds {
+  const hit = soundMemo.get(index);
+  if (hit) return hit;
+  const byKey: Sounds["byKey"] = new Map();
+  for (const [key, entry] of index.names) {
+    const sound = soundKey(key);
+    let rec = byKey.get(sound);
+    if (!rec) byKey.set(sound, (rec = { people: [], blocked: false }));
+    if (entry.rank === RANK_BLOCKED) rec.blocked = true;
+    else if (entry.id && index.subjects.get(entry.id)?.kind === "person" && !rec.people.some((p) => p.id === entry.id)) rec.people.push({ id: entry.id, rule: entry.rule });
+  }
+  const weight = new Map<string, number>();
+  for (const subject of index.subjects.values()) {
+    const own = subject.note ? subject.note.links.length + (subject.note.stub ? 0 : 2) : 0;
+    weight.set(subject.id, (weight.get(subject.id) ?? 0) + 2 * (subject.met ?? subject.meetings.length) + own);
+    for (const link of subject.note?.links ?? []) {
+      const id = index.names.get(fold(link))?.id;
+      if (id && id !== subject.id) weight.set(id, (weight.get(id) ?? 0) + 1);
+    }
+  }
+  const out = { byKey, weight };
+  soundMemo.set(index, out);
+  return out;
+}
+
+/** How connected a subject is (meetings, links in and out, a note of its own): for choosing between sound-alikes and for the name prompt. */
+export function connectedness(index: RecallIndex, id: string): number {
+  return soundsOf(index).weight.get(id) ?? 0;
+}
+
+/**
+ * Ids of the subjects a spoken line names, like findSubjects, with a sound-alike fallback for a capitalised name:
+ * - no exact name, and exactly one person whose name sounds alike (`soundKey`): that person;
+ * - an exact person and one other person who sounds alike: the one `mentioned` earlier in this conversation (the
+ *   exact one when both or neither were, unless the other is more connected), so "Catrin" finds the Katrin you know.
+ * Words that sound like a blocked name name nobody, so a misheard blocked name never cues a sound-alike person.
+ */
+export function spokenSubjects(index: RecallIndex, text: string, mentioned: (id: string) => boolean = () => false): string[] {
+  const tokens = tokenize(text);
+  const sounds = soundsOf(index);
+  const out: string[] = [];
+  for (let i = 0; i < tokens.length; ) {
+    let used = 0;
+    const token = tokens[i];
+    for (let len = Math.min(MAX_NAME_WORDS, tokens.length - i); len >= 1 && token; len--) {
+      let key = token.key;
+      for (let j = 1; j < len; j++) key += " " + (tokens[i + j]?.key ?? "");
+      const entry = index.names.get(key);
+      const sound = upper(token.raw) ? sounds.byKey.get(soundKey(key)) : undefined;
+      const alike = sound && !sound.blocked ? sound.people.filter((p) => ruleOk(p.rule, token, false)).map((p) => p.id) : [];
+      let id: string | null | undefined;
+      if (entry && ruleOk(entry.rule, token, false)) {
+        id = entry.id;
+        const others = alike.filter((other) => other !== entry.id);
+        if (id && index.subjects.get(id)?.kind === "person" && others.length === 1) {
+          const other = others[0]!;
+          const pick = mentioned(id) !== mentioned(other) ? (mentioned(other) ? other : id) : connectedness(index, other) > connectedness(index, id) ? other : id;
+          id = pick;
+        }
+      } else if (sound?.blocked) id = null; // it may be a blocked name, misheard: it names nobody
+      else if (alike.length === 1) id = alike[0];
+      else continue;
+      used = len;
+      if (id && !out.includes(id)) out.push(id);
+      break;
+    }
+    i += used || 1;
+  }
+  return out;
+}
+
+/** The most characters of the name prompt for speech-to-text (Whisper reads at most 224 tokens of it). */
+export const NAME_PROMPT_CHARS = 800;
+
+/**
+ * The prompt that teaches speech-to-text how the vault spells its people: "Names: Katrin Jansen, Tom Baker." The
+ * names of `recent` (recalled or mentioned in this conversation, newest first) come first, then the best connected
+ * people, then the newest notes, at most `maxChars`. A person's aliases add their first words. Never a blocked name or
+ * the wearer's own note.
+ */
+export function namePrompt(index: RecallIndex, recent: string[] = [], maxChars = NAME_PROMPT_CHARS): string {
+  const people = [...index.subjects.values()].filter((s) => s.kind === "person" && !(s.note && index.own?.has(s.note.path)));
+  const rank = new Map(recent.map((id, i) => [id, i]));
+  people.sort(
+    (a, b) =>
+      (rank.get(a.id) ?? Infinity) - (rank.get(b.id) ?? Infinity) ||
+      connectedness(index, b.id) - connectedness(index, a.id) ||
+      (b.note ? when(b.note) : 0) - (a.note ? when(a.note) : 0) ||
+      (a.id < b.id ? -1 : 1),
+  );
+  const names: string[] = [];
+  const seen = new Set<string>();
+  let length = "Names: .".length;
+  const add = (name: string): boolean => {
+    const clean = sanitize(name).replace(/[,.]/g, "").trim();
+    if (!clean || seen.has(fold(clean)) || namesBlocked(index, clean)) return true;
+    const cost = clean.length + (names.length ? 2 : 0);
+    if (length + cost > maxChars) return false;
+    seen.add(fold(clean));
+    names.push(clean);
+    length += cost;
+    return true;
+  };
+  for (const person of people) {
+    if (!add(person.name)) break;
+    for (const alias of person.note?.aliases ?? []) add(firstWord(alias));
+  }
+  return names.length ? `Names: ${names.join(", ")}.` : "";
+}
+
+/** True when the text contains the name or an alias of a note that is blocked (`recall: false`). Ignores the capital rules: a leak check, so it errs on the side of yes. */
+export function namesBlocked(index: RecallIndex, text: string): boolean {
+  const tokens = tokenize(text);
+  for (let i = 0; i < tokens.length; i++) {
+    let key = "";
+    for (let len = 1; len <= Math.min(MAX_NAME_WORDS, tokens.length - i); len++) {
+      key += (len > 1 ? " " : "") + (tokens[i + len - 1]?.key ?? "");
+      if (index.names.get(key)?.rank === RANK_BLOCKED) return true;
+    }
+  }
+  return false;
+}
+
 /** Printable ASCII, Latin letters and a few typographic marks: what the lens font can draw. */
-function sanitize(text: string): string {
+export function sanitize(text: string): string {
   return text.replace(/[^\x20-\x7E\p{Script=Latin}·…“”‘’]/gu, "").trim();
 }
 
-function clamp(text: string, max: number): string {
+export function clamp(text: string, max: number): string {
   return text.length <= max ? text : text.slice(0, max - 1).trimEnd() + "…";
 }
 
-/** The two-line lens cue for a person: newest meeting, first open task, first sentence of the note. */
-export function cueFor(subject: Subject, now: Date): Cue | null {
-  if (subject.kind !== "person") return null;
-  const facts: string[] = [];
+const shortDate = (ms: number, now: Date) => {
+  const d = new Date(ms);
+  return d.getDate() + " " + MONTHS[d.getMonth()] + (d.getFullYear() !== now.getFullYear() ? " " + d.getFullYear() : "");
+};
+
+/** The two-line lens cue for a person, and the card of the same facts: newest meeting, first open task, first sentence of the note. */
+export function cueFor(subject: Subject, now: Date, index?: RecallIndex, topics = false): Cue | null {
+  if (subject.kind !== "person" && !topics) return null;
   const meeting = subject.meetings[0]?.note;
-  if (meeting) {
-    const d = new Date(when(meeting));
-    const year = d.getFullYear() !== now.getFullYear() ? " " + d.getFullYear() : "";
-    facts.push(d.getDate() + " " + MONTHS[d.getMonth()] + year + "  ·  " + stripStamp(meeting.title));
-  }
+  const date = meeting ? shortDate(when(meeting), now) : null;
+  const last = meeting && date ? date + "  ·  " + stripStamp(meeting.title) : null;
   const task = subject.meetings.flatMap((m) => m.note.tasks)[0] ?? subject.tasks[0]?.text;
-  if (task) facts.push("Open: " + task.replace(/^Me:\s+/, ""));
+  const open = task ? task.replace(/^Me:\s+/, "") : null;
   const lead = subject.note?.lead;
-  if (lead) facts.push(/^.*?[.!?](?=\s|$)/.exec(lead)?.[0] ?? lead);
+  const sentence = lead ? (/^.*?[.!?](?=\s|$)/.exec(lead)?.[0] ?? lead) : null;
+  // A part (a meeting title, a task, a lead) that names a blocked note is left out.
+  const clean = (text: string | null, max: number): string | null => {
+    if (!text || (index && namesBlocked(index, text))) return null;
+    return clamp(sanitize(text), max) || null;
+  };
   const name = clamp(sanitize(subject.name), NAME_CHARS);
-  const clean = facts.map((fact) => clamp(sanitize(fact), FACT_CHARS)).filter(Boolean).slice(0, 3);
-  if (!name || clean.length === 0) return null;
-  return { name, facts: clean };
+  const facts = [clean(last, FACT_CHARS), open && clean("Open: " + open, FACT_CHARS), clean(sentence, FACT_CHARS), ...itemFacts(subject, now).map((fact) => clean(fact, FACT_CHARS))]
+    .filter((fact): fact is string => typeof fact === "string" && fact !== "")
+    .filter((fact, i, all) => all.indexOf(fact) === i)
+    .slice(0, 3);
+  if (index && namesBlocked(index, name)) return null;
+  if (!name || facts.length === 0) return null;
+  const met = subject.met ?? subject.meetings.length;
+  const card: Card = {};
+  const cardLead = clean(sentence, 80);
+  if (cardLead) card.lead = cardLead;
+  if (met > 0) card.met = met;
+  if (date) card.seen = clamp(date, 12);
+  const cardLast = clean(last, 60);
+  if (cardLast) card.last = cardLast;
+  const cardOpen = clean(open, 60);
+  if (cardOpen) card.open = cardOpen;
+  if (subject.kind === "topic") card.labels = { title: "TOPIC" };
+  return Object.keys(card).length > 0 ? { name, facts, card } : { name, facts };
+}
+
+/**
+ * The importer's lines of a note as short facts, newest first: "3 Aug  ·  what was promised or done", else what was
+ * asked, else who the person is (the newest "who" is the lead already).
+ */
+export function itemFacts(subject: Subject, now: Date): string[] {
+  const out: string[] = [];
+  const note = subject.note;
+  let leadWho = true;
+  for (const item of itemsOf(subject)) {
+    if (!item.intake) continue;
+    const date = item.date === null ? "" : shortDate(item.date, now) + "  ·  ";
+    if (item.did) out.push(date + item.did);
+    else if (item.asked) out.push(date + "Asked: " + item.asked);
+    else if (item.who && !(leadWho && note?.lead.startsWith(item.who))) out.push(date + item.who);
+    if (item.who) leadWho = false;
+  }
+  return out;
+}
+
+/** The dated lines of a subject's note and of the notes merged into it, newest first. */
+export function itemsOf(subject: Subject): NoteItem[] {
+  const items = [...(subject.note?.items ?? []), ...(subject.merged ?? []).flatMap((note) => note.items ?? [])];
+  return subject.merged ? items.sort((a, b) => (b.date ?? -Infinity) - (a.date ?? -Infinity)) : items;
 }
 
 const wordsOf = (text: string) => new Set(fold(text).split(" "));
@@ -393,7 +642,8 @@ export class RecallTracker {
 
   constructor(
     private index: () => RecallIndex | null,
-    private options: { cue: boolean; topicLines: number; skipMeeting?: (title: string) => boolean },
+    /** `topicCue`: a named project or topic with a note also gets a card, not only a person. */
+    private options: { cue: boolean; topicLines: number; skipMeeting?: (title: string) => boolean; topicCue?: boolean },
   ) {}
 
   /** Records the subjects a line names. Returns a cue when a person should be shown on the lens. */
@@ -403,13 +653,15 @@ export class RecallTracker {
       this.line++;
       const index = this.index();
       if (!index) return null;
-      const ids = findSubjects(index, text, options.typed ?? false);
+      // A spoken line also finds a person by a name that sounds alike (speech-to-text spells names its own way).
+      const ids = options.typed ? findSubjects(index, text, true) : spokenSubjects(index, text, (id) => this.named.has(id));
       for (const id of ids) this.named.set(id, { line: this.line, at: now, order: this.order++ });
       if (!this.options.cue || now - this.lastCueAt < CUE_GAP_MS) return null;
       for (const id of ids) {
         const subject = index.subjects.get(id);
-        if (!subject || subject.kind !== "person" || this.cued.has(id)) continue;
-        const cue = cueFor(subject, new Date(now));
+        const topic = subject?.kind === "topic" && this.options.topicCue === true && subject.note !== null;
+        if (!subject || (subject.kind !== "person" && !topic) || this.cued.has(id)) continue;
+        const cue = cueFor(subject, new Date(now), index, topic);
         if (!cue) continue;
         this.sent.set(cue.name, id);
         this.lastCueAt = now;
@@ -454,6 +706,24 @@ export class RecallTracker {
       this.fail(error);
       return NO_RECALL;
     }
+  }
+
+  /** The speech-to-text prompt: the vault's people, those named in this conversation first (newest first). */
+  namePrompt(): string {
+    try {
+      const index = this.index();
+      if (!index) return "";
+      const recent = [...this.named].sort((a, b) => b[1].order - a[1].order).map(([id]) => id);
+      return namePrompt(index, recent);
+    } catch (error) {
+      this.fail(error);
+      return "";
+    }
+  }
+
+  /** The subject id of the person whose cue carried this name, or undefined. */
+  subjectOf(name: string): string | undefined {
+    return this.sent.get(name);
   }
 
   /** The lens showed the cue for this name: that person is not cued again in this conversation. */

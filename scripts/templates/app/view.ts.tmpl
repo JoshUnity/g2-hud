@@ -1,0 +1,48 @@
+import { HintRow, Header, LIGHT, SLOTS, headerStatus, type Canvas, type Cell } from "../phosphor";
+import { ICON } from "./icon";
+
+/**
+ * What {{Title}} shows. Pure: the same model always draws the same pixels and text, so tests can check it.
+ * The frame (header, status, hint) is shared by every app. The picture is yours: start from BRIEF.md.
+ */
+
+/** Your opening's length (DESIGN.md, "Openings"). It plays once, when the live picture first shows. */
+export const OPEN_MS = 1200;
+
+/** One piece of input, from the server or the demo. Replace it with your own data. */
+export type Reading = { text: string };
+
+export type Model = {
+  /** The header clock, "18:16". */
+  clock: string;
+  /** The latest input, or null before the first. */
+  reading: Reading | null;
+  /** A notice in the body (first run, no link, an error), or null. */
+  notice: string | null;
+  /** The opening's progress, 0 to 1; 1 is the normal picture. `?load=` freezes or skips it. */
+  open: number;
+};
+
+/** The text slots: the status beside the icon, the body (it takes the input) and the hint. */
+export const TEXT_SLOTS = { status: SLOTS.status, body: SLOTS.body, hint: SLOTS.hint };
+export type Slot = keyof typeof TEXT_SLOTS;
+
+export function texts(m: Model): Record<Slot, Cell> {
+  return {
+    status: headerStatus(m.reading ? ["{{Title}}", m.reading.text] : "{{Title}}"),
+    body: { content: m.notice ?? "", color: LIGHT.near },
+    hint: m.notice ? { content: "", color: LIGHT.ambient } : HintRow([["Double tap", "exit"]]),
+  };
+}
+
+/** Draws the whole lens at time `t` (seconds) on a `lensCanvas()`. */
+export function render(c: Canvas, m: Model, t: number): void {
+  Header(c, { icon: ICON, clock: m.clock });
+  if (m.notice) return;
+  // TODO: your hero. Draw the one thing {{Title}} is about, from `m`, in the lens under the hairline (y 31 to 287).
+  // While `m.open < 1`, draw your opening at that progress. Use `t` only for motion that means something.
+  void t;
+}
+
+/** Frames a second the lens wants: 2 while the opening runs over the tiles, else none (a still picture). */
+export const fps = (m: Model, frozen: boolean): number => (m.open < 1 && !frozen ? 2 : 0);
