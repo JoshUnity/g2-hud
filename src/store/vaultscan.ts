@@ -26,7 +26,8 @@ import type { VaultFile, VaultStore } from "./vaultstore";
  * The same scan reads an Obsidian vault through the mailbox index (mailboxstore.ts): there `read` needs no call.
  *
  * The scan is capped, so a large repository cannot use up the user's GitHub quota or the phone's memory:
- *  - `MAX_NOTES`: at most this many files are indexed, in path order. Later ones are left out.
+ *  - `MAX_NOTES`: at most this many files are indexed. Notes come first, then daily notes newest first
+ *    (`scanOrder`), so a big journal never pushes people and projects out. Later ones are left out.
  *  - `MAX_READS`: at most this many files are fetched per scan. The rest wait for the next scan (a minute later),
  *    and until then are not in the index. A note that is already indexed keeps its old text meanwhile.
  *  - `MAX_BYTES`: the same limit counted in bytes (the sizes the listing gives).
@@ -34,6 +35,18 @@ import type { VaultFile, VaultStore } from "./vaultstore";
  *  - `CONCURRENCY`: fetches in flight at once.
  */
 export const MAX_NOTES = 1500;
+
+/** A daily note's file name: it starts with the date. */
+const DAILY_NAME = /^(\d{4}-\d{2}-\d{2})/;
+
+/** The scan's order under the cap: other notes by path, then daily notes, newest first. */
+export function scanOrder(a: { path: string }, b: { path: string }): number {
+  const da = DAILY_NAME.exec(a.path.split("/").pop() ?? "")?.[1];
+  const db = DAILY_NAME.exec(b.path.split("/").pop() ?? "")?.[1];
+  if (!da !== !db) return da ? 1 : -1;
+  if (da && db && da !== db) return da < db ? 1 : -1;
+  return a.path < b.path ? -1 : a.path > b.path ? 1 : 0;
+}
 export const MAX_READS = 300;
 export const MAX_BYTES = 12 * 1024 * 1024;
 export const MAX_FILE_BYTES = 1024 * 1024;
@@ -268,7 +281,7 @@ export class RemoteVault {
         const name = f.path.split("/").pop() ?? f.path;
         return !name.toLowerCase().endsWith(".excalidraw.md") && !SKIP_NAME.test(name);
       })
-      .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+      .sort(scanOrder);
     const capped = usable.length > maxNotes;
     if (capped) log.warn("vault recall note cap reached; later notes are not indexed", { max: maxNotes });
     const wanted = usable.slice(0, maxNotes);

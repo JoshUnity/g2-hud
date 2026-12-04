@@ -43,6 +43,12 @@ export const NO_NAME_STATUS = "Add your name on your phone to use notes recall."
 export const VAULT_ERROR = "Cannot save to your notes vault. This conversation is not saved. Check the vault on your phone, then hold to save.";
 const SAVE_ERROR = "Could not save the meeting. Hold to try again.";
 /** An Obsidian index older than this is named on the lens, so old notes are not taken for new ones. */
+/**
+ * Notes indexed from an Obsidian vault. The plugin already sent their heads, so reading costs no call: the cap is the
+ * mailbox index's own limit (`IndexSchema`), not the GitHub scan's.
+ */
+export const OBSIDIAN_MAX_NOTES = 20_000;
+
 export const OLD_INDEX_MS = 24 * 60 * 60_000;
 
 export type AnswersEngineOptions = {
@@ -92,7 +98,7 @@ export function createAnswersEngine(options: AnswersEngineOptions = {}): EngineF
             scope: place.kind === "github" ? `${place.repo}@${place.branch}` : `obsidian:${codeTag(place.code)}`,
             now: ctx.now,
             // Reading the mailbox index costs no call, so the whole index is taken in one scan.
-            ...(mailbox ? { maxReads: MAX_NOTES, maxBytes: Number.POSITIVE_INFINITY } : {}),
+            ...(mailbox ? { maxNotes: OBSIDIAN_MAX_NOTES, maxReads: OBSIDIAN_MAX_NOTES, maxBytes: Number.POSITIVE_INFINITY } : {}),
             onProblem: (error) => {
               const text = describeVaultError(error, place.kind);
               if (lastingVault(error) && text !== vaultTold) {

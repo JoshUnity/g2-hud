@@ -380,3 +380,17 @@ describe("the store package of Answers", () => {
     expect(() => pack.checkBundleOrigin(dir, "https://m.example.com")).not.toThrow();
   });
 });
+
+import { scanOrder } from "../src/store/vaultscan";
+describe("scan order under the note cap", () => {
+  it("puts notes before daily notes, and daily notes newest first", () => {
+    const paths = ["Daily/2025-01-02.md", "People/Zed.md", "Daily/2026-03-01.md", "Meetings/2026-03-01 10-00 Call.md", "People/Ann.md"];
+    expect(paths.map((path) => ({ path })).sort(scanOrder).map((f) => f.path)).toEqual([
+      "People/Ann.md",
+      "People/Zed.md",
+      "Daily/2026-03-01.md",
+      "Meetings/2026-03-01 10-00 Call.md",
+      "Daily/2025-01-02.md",
+    ]);
+  });
+});
