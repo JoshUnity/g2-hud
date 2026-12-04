@@ -45,6 +45,11 @@ const SCENES: Record<string, (now: number, t: number) => HackView> = {
 
 /** The view for a demo scene, or null when the name is not one. */
 export function demoView(scene: string, now = Date.now(), t = 0): HackView | null {
+  if (Object.hasOwn(STORE_VIEWS, scene)) {
+    const view = STORE_VIEWS[scene]!;
+    // The engine's start time is on its own clock: a thinking or answering scene starts 4 s before the page opens.
+    return { ...view, startedAt: view.startedAt === null ? null : now - 4_000 };
+  }
   return SCENES[scene]?.(now, t) ?? null;
 }
 
@@ -58,3 +63,48 @@ export function demoScreen(scene: string, t: number, now = new Date(), page = 0)
   const view = demoView(scene, now.getTime(), t);
   return view ? hackScreen(view, page, now) : null;
 }
+
+/**
+ * Scenes of the store build (`store-thinking`, `store-answering`, `store-done`): the views the in-page
+ * HackOS engine (src/store/hackos.ts) sends for one question with Anthropic's default model, recorded from the real
+ * engine with a pretend streaming service. Anthropic reports no token count while it streams, so there are no speed bars.
+ * `startedAt` is moved to the page's own clock by `demoView`.
+ */
+const STORE_VIEWS: Record<string, HackView> = {
+  "store-thinking": {
+    state: "thinking",
+    model: "claude-sonnet-5-5",
+    prompt: "Give me three names for a sailing club",
+    answer: "",
+    stats: "",
+    error: "",
+    startedAt: 5000000,
+    history: [],
+    rate: [],
+  },
+  "store-answering": {
+    state: "answering",
+    model: "claude-sonnet-5-5",
+    prompt: "Give me three names for a sailing club",
+    answer: "• Windward Club\n• The Slack Tide Society\n",
+    stats: "",
+    error: "",
+    startedAt: 5000000,
+    history: [],
+    rate: [],
+  },
+  "store-done": {
+    state: "done",
+    model: "claude-sonnet-5-5",
+    prompt: "Give me three names for a sailing club",
+    answer: "• Windward Club\n• The Slack Tide Society\n• Harbour Reach Sailing",
+    stats: "1.2 s  ·  24 tokens",
+    error: "",
+    startedAt: null,
+    history: [{ prompt: "Give me three names for a sailing club", answer: "• Windward Club\n• The Slack Tide Society\n• Harbour Reach Sailing" }],
+    rate: [],
+  },
+};
+
+/** The scene names of the store build. */
+export const STORE_SCENES = Object.keys(STORE_VIEWS);

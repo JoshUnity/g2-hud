@@ -25,8 +25,28 @@ import { CARD_LINES, QUESTION, TEXT_BOXES, pageSpec } from "./pages";
 import { ribbonColumns } from "./ribbon";
 import { buildVault } from "./vault";
 import { ENTRANCE_MS } from "./lens";
-import { CUE_MS, CUE_SEEN_MS, OPEN_MS, acceptCue, confirmCue, initialState, openRatio, screen, stepCue, type Env, type HudState, type Screen } from "./view";
-import { SARAH, boardEnv, boardVault, fakeLevel, scene } from "./demo";
+import {
+  CUE_MS,
+  CUE_SEEN_MS,
+  DETAIL_WAIT_S,
+  OPEN_MS,
+  acceptCue,
+  confirmCue,
+  exploreDetail,
+  exploreGesture,
+  exploreWaited,
+  idleEnv,
+  initialState,
+  openRatio,
+  screen,
+  stepCue,
+  type Env,
+  type ExploreResult,
+  type HudState,
+  type Screen,
+} from "./view";
+import type { Gesture } from "./explore";
+import { SARAH, boardEnv, boardVault, fakeLevel, scene, type DemoScript } from "./demo";
 
 /** Answers: the real-time answer teleprompter, with meetings saved to Obsidian. */
 
@@ -67,6 +87,10 @@ const loadFrozen = loadParam !== null && !loadOff && Number.isFinite(Number(load
 let openAt: number | null = null;
 /** When the recall view last appeared; its entrance runs from then. */
 let recallAt = 0;
+/** The lens clock (`Env.t`, seconds): the image pipe's clock, less a demo script's lead. Explore keeps its times in it. */
+let lensZero = performance.now();
+let lead = 0;
+const lensT = (): number => (performance.now() - lensZero) / 1000 - lead;
 
 // ---- Phone-side page (debug view and typed questions) -------------------------
 
@@ -110,7 +134,7 @@ function cells(): Record<string, Cell> {
   const step = stepCue(state, now.getTime());
   state.cue = step.cue;
   if (step.seen && step.cue) server.send({ type: "recall_shown", name: step.cue.name });
-  const s = screen(state, now);
+  const s = screen(state, now, { ...idleEnv(now), t: lensT() });
   state.page = s.page;
   current = s;
   // Any state change ends the opening for good; it never holds back a cue or an answer.
@@ -214,6 +238,8 @@ function toast(text: string, ms = 5000): void {
 
 // ---- Server ------------------------------------------------------------------
 
+/** How long "Looking up" stays in the status line when no result comes. */
+const LOOKUP_TOAST_MS = 120_000;
 let answerLine: HTMLElement | null = null;
 let lastHeard = "";
 
@@ -271,6 +297,19 @@ function handleServerMessage(message: ServerMessage): void {
       appendLog("recall", "Recall: " + message.name);
       scheduleRender();
       break;
+    case "lookup":
+      // The phone page gets the reason; the lens gets one short status line.
+      appendLog("recall", `Lookup (${message.state}): ${message.name}${message.message ? `. ${message.message}` : ""}`);
+      // The search takes about half a minute: the status line says so until the result comes.
+      if (message.state === "searching") toast(`Looking up  ·  ${message.name}`, LOOKUP_TOAST_MS);
+      else if (message.state === "done") toast(`Found  ·  ${message.name}`, 3000);
+      else toast(`${message.state === "failed" ? "Lookup failed" : message.message?.startsWith("No person") ? "Not in your vault" : "No clear match"}  ·  ${message.name}`, 6000);
+      break;
+    case "recall_detail": {
+      const result = exploreDetail(state, message, lensT());
+      if (result) applyExplore(result);
+      break;
+    }
     case "vault_graph":
       state.vault = message.nodes.length > 0 ? buildVault(message) : null;
       scheduleRender();
@@ -389,6 +428,34 @@ function shutdown(): void {
   server.close();
 }
 
+/** Applies an Explore gesture or message: the state, the messages to the server, a toast, and the timers it asks for. */
+function applyExplore(result: ExploreResult): void {
+  Object.assign(state, result.state);
+  for (const message of result.send) server.send(message);
+  if (result.toast) toast(result.toast.text, result.toast.ms);
+  // The entrance's end shows the hint.
+  if (result.renderAfter !== undefined) setTimeout(scheduleRender, result.renderAfter * 1000 + 50);
+  const asked = result.waitFor;
+  if (asked !== undefined)
+    setTimeout(() => {
+      const waited = exploreWaited(state, asked, lensT());
+      if (waited) applyExplore(waited);
+    }, DETAIL_WAIT_S * 1000 + 50);
+  scheduleRender();
+}
+
+const GESTURES: Partial<Record<OsEventTypeList, Gesture>> = {
+  [OsEventTypeList.CLICK_EVENT]: "tap",
+  [OsEventTypeList.DOUBLE_CLICK_EVENT]: "double",
+  [OsEventTypeList.SCROLL_BOTTOM_EVENT]: "down",
+  [OsEventTypeList.SCROLL_TOP_EVENT]: "up",
+};
+
+/** An answer (finished or streaming), a question, notes or an error is on show: a double tap clears it. */
+function somethingToClear(): boolean {
+  return state.answer !== "" || state.question !== "" || state.notes.length > 0 || state.mode === "error" || (state.mode === "answer" && state.answeredAt === null);
+}
+
 function handleGlassesEvent(event: EvenHubEvent): void {
   if (event.audioEvent) {
     lastAudioAt = Date.now();
@@ -396,12 +463,25 @@ function handleGlassesEvent(event: EvenHubEvent): void {
     forwardAudio(event.audioEvent.audioPcm, event.audioEvent.speakerRole);
     return;
   }
+  const type = eventTypeOf(event);
+  // Swipe down on the recall view opens Explore; in Explore every tap and swipe is Explore's, and a double tap goes back one level.
+  const gesture = type === undefined ? undefined : GESTURES[type];
+  const explored = gesture ? exploreGesture(state, gesture, lensT(), Date.now()) : null;
+  if (explored) {
+    applyExplore(explored);
+    return;
+  }
   const pages = screen(state, new Date()).pageCount;
-  switch (eventTypeOf(event)) {
+  switch (type) {
     case OsEventTypeList.CLICK_EVENT:
       void setListening(!listening);
       break;
     case OsEventTypeList.DOUBLE_CLICK_EVENT:
+      // At rest, with nothing to clear: the system exit dialog (the root page must offer it; mode 0 is not accepted).
+      if (!somethingToClear()) {
+        void bridge?.shutDownPageContainer(1);
+        break;
+      }
       // Dismissed: drop the rest of this answer if it is still streaming.
       currentAnswerId = -1;
       state.answer = "";
@@ -457,8 +537,9 @@ const opening = (): number | null => (loadOff ? null : openRatio(state, openAt, 
 const frozenT = (r: number): number => 1.6 + r * (OPEN_MS / 1000);
 
 /** The lens's changing parts: the clock, the voice, the opening and the recall entrance. A demo shows the board's own motion. */
-function envAt(t: number): Env {
+function envAt(pipeT: number): Env {
   const r = opening();
+  const t = pipeT - lead;
   const lensT = r !== null && loadFrozen !== null ? frozenT(r) : t;
   const base: Env = demo && !demoVoice
     ? boardEnv(lensT)
@@ -494,11 +575,40 @@ const producers = (): Producer[] => lensTiles(lensFrame, () => lastFps);
 
 /** The intervals a demo scene starts; stopped with the page. */
 const demoTimers: ReturnType<typeof setInterval>[] = [];
+/** A demo scene played as input (the explore scenes): started with the lens clock. */
+let demoScript: DemoScript | null = null;
+
+/** The glasses event of a gesture, as the host sends it (a tap has no type). */
+const EVENTS: Record<Gesture, EvenHubEvent> = {
+  tap: { sysEvent: {} } as EvenHubEvent,
+  double: { sysEvent: { eventType: OsEventTypeList.DOUBLE_CLICK_EVENT } } as EvenHubEvent,
+  down: { sysEvent: { eventType: OsEventTypeList.SCROLL_BOTTOM_EVENT } } as EvenHubEvent,
+  up: { sysEvent: { eventType: OsEventTypeList.SCROLL_TOP_EVENT } } as EvenHubEvent,
+};
+
+/** Feeds the script's messages and gestures through the page's own handlers when the lens clock reaches them. */
+function playScript(script: DemoScript): void {
+  let done = -Infinity;
+  const feed = (): void => {
+    const now = lensT();
+    for (const input of script.inputs(done, now)) {
+      if (input.message) handleServerMessage(input.message);
+      if (input.gesture) handleGlassesEvent(EVENTS[input.gesture]);
+    }
+    done = now;
+  };
+  feed();
+  demoTimers.push(setInterval(feed, 50));
+}
 /** The demo scene: its state, a sample graph, and (for the cue scenes) a cue that comes back after it ends. */
 function seedDemo(name: string): void {
   const sc = scene(name, Date.now());
   Object.assign(state, sc.state);
   if (sc.vault) state.vault = boardVault();
+  if (sc.script) {
+    demoScript = sc.script;
+    lead = sc.script.lead;
+  }
   if (sc.voice) {
     demoVoice = true;
     demoTimers.push(setInterval(() => feedVoice(fakeLevel(Date.now())), 100));
@@ -513,7 +623,8 @@ function seedDemo(name: string): void {
   }
   if (sc.cue) {
     const arm = (): void => {
-      if (!state.cue) handleServerMessage({ type: "recall", ...SARAH, facts: [...SARAH.facts] });
+      const cue = sc.cueData ?? SARAH;
+      if (!state.cue) handleServerMessage({ type: "recall", ...cue, facts: [...cue.facts] });
     };
     arm();
     demoTimers.push(setInterval(arm, 1000));
@@ -521,6 +632,8 @@ function seedDemo(name: string): void {
 }
 
 async function start(): Promise<void> {
+  // The store build: the phone page is the set-up screen (keys, test, status).
+  if (import.meta.env.VITE_STORE === "1") void import("../store/setup/mount").then((m) => m.mountSetup("answers"));
   // `bridge` is set only once the page exists, so no text upgrade goes to a page that is not there yet.
   const host = await waitForEvenAppBridge();
   // Listens from now on, so an exit during the intro or while the page is built is not lost.
@@ -541,11 +654,13 @@ async function start(): Promise<void> {
   bridge = host;
   // A state change that came while the page was created (such as the server's greeting) goes on the lens now.
   scheduleRender();
+  lensZero = performance.now();
   const unsubscribe = host.onEvenHubEvent(handleGlassesEvent);
   const images = new ImagePipe(host);
   pipe = images;
   images.set(producers());
   void images.run();
+  if (demoScript) playScript(demoScript);
   // The opening starts with the live page; it plays only while the state stays plain listening.
   openAt = performance.now();
   // Keeps the clock current, dims old answers and watches the audio.

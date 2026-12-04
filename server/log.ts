@@ -1,9 +1,15 @@
 type Level = "debug" | "info" | "warn" | "error";
 const order: Record<Level, number> = { debug: 10, info: 20, warn: 30, error: 40 };
-const threshold = order[(process.env.LOG_LEVEL as Level | undefined) ?? "info"] ?? order.info;
+/** False in the store build, where the code runs in a WebView: no process, so warnings and errors go to the console. */
+const node = typeof process !== "undefined" && typeof process.stderr?.write === "function";
+const threshold = order[(node ? (process.env.LOG_LEVEL as Level | undefined) : undefined) ?? "info"] ?? order.info;
 
 function write(level: Level, message: string, fields?: Record<string, unknown>): void {
   if (order[level] < threshold) return;
+  if (!node) {
+    if (level === "warn" || level === "error") console[level](message, fields ?? "");
+    return;
+  }
   const suffix = fields ? " " + JSON.stringify(fields) : "";
   process.stderr.write(`${new Date().toISOString()} ${level.toUpperCase()} ${message}${suffix}\n`);
 }

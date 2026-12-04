@@ -1,0 +1,28 @@
+import type { IconGrid, IconOrder } from "../phosphor";
+
+/**
+ * {{Title}}'s icon: 12 rows of 12, `#` lit, `.` off (`+` is dim, for the header and intro only, never the store
+ * icon). Draw your own mark; `npm run icons -- {{name}}` turns it into apps/{{name}}/icon.png.
+ */
+export const ICON: IconGrid = [
+  "............",
+  ".##########.",
+  ".#........#.",
+  ".#........#.",
+  ".#..####..#.",
+  ".#..####..#.",
+  ".#..####..#.",
+  ".#..####..#.",
+  ".#........#.",
+  ".#........#.",
+  ".##########.",
+  "............",
+];
+
+/** When, from 0 to 1, each cell lights up in the intro: the frame draws round first, then the core comes on. */
+export const ORDER: IconOrder = (row, col) => {
+  const core = row >= 4 && row <= 7 && col >= 4 && col <= 7;
+  if (core) return 0.85;
+  const turn = (Math.atan2(col - 5.5, 5.5 - row) + 2 * Math.PI) % (2 * Math.PI);
+  return (turn / (2 * Math.PI)) * 0.75;
+};

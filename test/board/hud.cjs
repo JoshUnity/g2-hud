@@ -134,6 +134,76 @@ function arow(y,sev,title,dist,deg,l){
   if(sev===3){p(0,y+8,1,11,11);KO=true;p(5,y+10,1,1,5);p(5,y+16,1,1,1);KO=false}else{ci(5,y+13,5,.8);p(4,y+12,.8,3,3)}
   tx(title,22,y,l);arr(566,y+13,deg,l===4?1:.7);pfr(dist,550,y+7,2,l===4?1:.7)}
 
+/* Recall · Explore: the person's own graph (sample data only). Kinds by mark: meeting square, project triangle, person diamond, chat ring, daily note cross, note lines. */
+var XK={m:['MEETING','MEETINGS'],j:['PROJECT','PROJECTS'],p:['PERSON','PEOPLE'],c:['CHAT','CHATS'],d:['DAILY NOTE','DAILY NOTES'],n:['NOTE','NOTES']},XO='mjpcdn';
+var XP={name:'Sarah Chen',all:{m:4,j:3,p:5,d:7},C:[
+  ['m','12 NOV','Pricing plan','Wants the deck by 20 Nov.',.95],
+  ['j','10 NOV','Northwind renewal','Leads the buying team.',.9],
+  ['j','3 NOV','Atlas migration','Signs off the budget.',.8],
+  ['m','28 OCT','Atlas kickoff','Wants a weekly status email.',.75],
+  ['p','21 OCT','Tom Baker','Her deputy. Runs contracts.',.7],
+  ['d','15 OCT','Tuesday 15 Oct','Moves to Berlin in May.',.5],
+  ['m','2 OCT','Quarterly review','Pushed back on the price rise.',.6],
+  ['p','30 SEP','Priya Shah','Introduced us at the summit.',.45],
+  ['d','18 SEP','Wednesday 18 Sep','Sent her the case study.',.3],
+  ['j','9 SEP','Supplier portal','Wants single sign-on first.',.4],
+  ['m','22 AUG','Intro call','Prefers short decks.',.35],
+  ['p','14 AUG','Lena Ortiz','Her manager until 2024.',.2]],
+  L:[[0,1],[0,4],[2,3],[1,6],[7,10],[2,9]]};
+var X1={name:'Sarah Chen',all:{m:1},C:[XP.C[0]],L:[]};
+var XL={name:'Alexandra Konstantinidou',all:{m:6,j:2,p:4,d:11},C:[['m','4 DEC','Quarterly business review and renewal planning for 2027','Asked us to halve the onboarding time before the next renewal.',.9]].concat(XP.C.slice(1,9)),L:XP.L};
+var X0={name:'Sarah Chen',all:{},C:[],L:[]};
+var X6={name:'Sarah Chen',all:{m:4,j:3,p:5,c:6,d:7,n:2},C:[
+  ['c','14 NOV','Chat about pricing','Asked for the price list again.',.9],
+  ['m','12 NOV','Pricing plan','Wants the deck by 20 Nov.',.95],
+  ['j','10 NOV','Northwind renewal','Leads the buying team.',.85],
+  ['n','6 NOV','Procurement notes','Approves orders over 50k.',.6],
+  ['p','21 OCT','Tom Baker','Her deputy. Runs contracts.',.7],
+  ['d','15 OCT','Tuesday 15 Oct','Moves to Berlin in May.',.5],
+  ['c','9 OCT','Chat about the pilot','Liked the pilot results.',.45],
+  ['m','2 OCT','Quarterly review','Pushed back on the price rise.',.55],
+  ['n','30 SEP','Supplier shortlist','Put us on the shortlist.',.3]],
+  L:[[0,1],[1,2],[3,7],[0,6]]};
+var XHINT='Swipe next  ·  Tap open  ·  Double tap close';
+function xpos(C){var n=C.length,V=[],o=C.map(function(c,i){return i}).sort(function(a,b){return XO.indexOf(C[a][0])-XO.indexOf(C[b][0])||a-b});
+  o.forEach(function(i,k){var az=k/n*6.283+.4,el=[0,.72,-.66][k%3],r=.62+.38*(1-C[i][4]);V[i]=[r*Math.cos(el)*Math.sin(az),r*Math.sin(el),r*Math.cos(el)*Math.cos(az)]});return V}
+var XV=xpos(XP.C),X1V=xpos(X1.C),XLV=xpos(XL.C),X6V=xpos(X6.C);
+function xface(V,i){return Math.PI*.62-Math.atan2(V[i][0],V[i][2])}
+function mk(k,X,Y,a,s){X=Math.round(X);Y=Math.round(Y);var h=(s-1)/2,r,w;
+  if(k==='m')p(X-h,Y-h,a,s,s);
+  else if(k==='p')for(r=-h;r<=h;r++){w=h-Math.abs(r);p(X-w,Y+r,a,2*w+1,1)}
+  else if(k==='j')for(r=0;r<s;r++){w=r>>1;p(X-w,Y-h+r,a,2*w+1,1)}
+  else if(k==='c')ci(X,Y,h,a);
+  else if(k==='n')for(r=0;r<s;r+=2)p(X-h,Y-h+r,a,r+2>=s?(s+1)>>1:s,1);
+  else{p(X-h,Y,a,s,1);p(X,Y-h,a,1,s)}}
+function fit(s,w){if(tw(s)<=w)return s;while(s.length>1&&tw(s+'…')>w)s=s.slice(0,-1);return s.replace(/\s+$/,'')+'…'}
+function xlab(s){return s.toUpperCase().slice(0,18).replace(/\s+$/,'')}
+function ego(D,V,cx,cy,sc,yaw,sel,fr){var C=D.C,n=C.length,P=V.map(function(v){return pr(rot(v,yaw,.36),cx,cy,sc)}),q,s,w,lx,ly;
+  if(!fr)D.L.forEach(function(e){if(e[0]>=n||e[1]>=n)return;var a=P[e[0]],b=P[e[1]];ln(a[0],a[1],b[0],b[1],(a[2]+b[2])/2<-.2?.3:.22,[1,2])});
+  P.forEach(function(q,i){var f=fr?fr[i]:1,z=q[2];if(!f)return;var bx=cx+(q[0]-cx)*f,by=cy+(q[1]-cy)*f;
+    if(i===sel&&!fr)ln(cx,cy,bx,by,1);else ln(cx,cy,bx,by,z<-.2?.45:z<.35?.3:.22,z<.35?null:[1,2])});
+  P.map(function(_,i){return i}).sort(function(a,b){return P[b][2]-P[a][2]}).forEach(function(i){if((i===sel&&!fr)||(fr&&fr[i]<1))return;var q=P[i],z=q[2];
+    cl(q[0]-3,q[1]-3,7,7);mk(C[i][0],q[0],q[1],z<-.3?.8:z<.4?.55:.45,5)});
+  kod(cx,cy,7);ci(cx,cy,4,1,true);
+  if(sel>=0&&!fr){q=P[sel];kod(q[0],q[1],11);mk(C[sel][0],q[0],q[1],1,7);ci(q[0],q[1],9,1);
+    s=xlab(C[sel][2]);w=pw(s,1);ly=q[1]-3;
+    if(q[0]>=cx&&q[0]+14+w<=284)lx=q[0]+14;else if(q[0]<cx&&q[0]-14-w>=1)lx=q[0]-14-w;else{lx=Math.max(1,Math.min(284-w,Math.round(q[0]-w/2)));ly=(q[1]<cy&&q[1]-22>=36)||q[1]+14>238?q[1]-22:q[1]+14}label(s,lx,ly,1)}
+  return P}
+function xorb(D,V,cx,cy,sc,yaw,sel){var C=D.C,P=V.map(function(v){return pr(rot(v,yaw,.36),cx,cy,sc)}),q;
+  P.forEach(function(q,i){var z=q[2];if(i===sel)ln(cx,cy,q[0],q[1],1);else ln(cx,cy,q[0],q[1],z<-.2?.45:z<.35?.3:.22,z<.35?null:[1,2])});
+  P.forEach(function(q,i){if(i===sel)return;var z=q[2];if(z<-.3)p(q[0]-1,q[1]-1,.8,3,3);else if(z<.4)p(q[0]-1,q[1]-1,.55,2,2);else p(q[0],q[1],.45)});
+  kod(cx,cy,4);ci(cx,cy,2,1,true);q=P[sel];kod(q[0],q[1],5);mk(C[sel][0],q[0],q[1],1,5)}
+function xcard(D,sel){var C=D.C,n=C.length,c=C[sel],r=n?(sel+1)+'/'+n:'0 LINKS',mx=Math.floor((272-pw(r,1)-12+1)/6),hd='WITH '+D.name.toUpperCase(),first=D.name.split(' ')[0],y=160,tot=0,k,kk,m,a;
+  ln(294,52,294,248,.3,[1,3]);
+  if(hd.length>mx)hd=hd.slice(0,mx-3).replace(/\s+$/,'')+'...';pf(hd,304,42,1,.5);pfr(r,W,42,1,.5);
+  if(!n){tx(fit('No notes link to '+first+' yet.',272),304,82,3);tx(fit('Add a link to '+first+' in a note.',272),304,109,2);return}
+  mk(c[0],306,67,1,5);pf(XK[c[0]][0]+'  ·  '+c[1],314,64,1,.6);
+  tx(fit(c[2],272),304,82,4);tx(fit(c[3],272),304,109,3);
+  pf('ALL LINKS',304,146,1,.5);
+  for(k=0;k<XO.length;k++){kk=XO.charAt(k);m=D.all[kk];if(!m)continue;tot+=m;a=kk===c[0]?.85:.5;mk(kk,306,y+3,a,5);pf(m+' '+XK[kk][m===1?0:1],314,y,1,a);y+=12}
+  if(tot>n)pf(n+' OF '+tot+' SHOWN',304,y+6,1,.4)}
+function xview(D,V,sel,yaw,hint){hdr('answers','recall','Explore');meter(484);ego(D,V,144,148,96,yaw,sel);xcard(D,sel);if(hint)tx(hint,0,255,1)}
+
 var PL=[[.8,300,60,'XQT472',1800,150],[5,50,200,'QXA1352',4500,210],[7.3,215,330,'ZKV608',12000,300],[17.5,320,110,'JWQ1173',31000,450]];
 var Q1='“So what are you working on these days?”',Q3='“Give me three names for a sailing club”';
 var SC={
@@ -154,7 +224,29 @@ recall:function(){hdr('answers','recall','Recall');meter(484);
 answer:function(){hdr('answers','answer','Answer');meter(484);tx(Q1,0,36,2);
   ['• Mostly the route planner app at','   Acme Freight.','• This week: faster stock lookups','   from depot records.','• Happy to show you a demo later.'].forEach(function(s,i){tx(s,0,72+i*27,4)});
   graph(VG,510,112,40,T*.3,.4,{mini:true,lit:[0,1,3]});
-  pfc('FROM 3 NOTES',510,170,1,.6);['SARAH CHEN','PRICING PLAN','ATLAS MIGRATION'].forEach(function(s,i){pfc(s,510,184+i*10,1,.4)})}},
+  pfc('FROM 3 NOTES',510,170,1,.6);['SARAH CHEN','PRICING PLAN','ATLAS MIGRATION'].forEach(function(s,i){pfc(s,510,184+i*10,1,.4)})},
+explore:function(){xview(XP,XV,0,xface(XV,0)+T*.12,XHINT)},
+'explore-enter':function(){var c=T%3.6,e,a,u,f,b,fr,n=XP.C.length,yaw=xface(XV,0)+T*.12,hx=144,hy=148;
+  if(c<.6){SC.answers.recall();cl(32,0,440,29);tx('Recall  ·  Swipe to explore',32,0,3);return}
+  e=Math.min(1,(c-.6)/.9);if(e>=.9){xview(XP,XV,0,yaw,e>=1?XHINT:null);return}
+  hdr('answers','recall','Explore');meter(484);
+  if(e<.35){a=e/.35;u=1-Math.pow(1-a,3);
+    f=graph(VG,142,168,92,T*.22,.36+.08*Math.sin(T*.3),{lit:[],vis:function(P){return P.map(function(_,i){return i===0||((i*7)%13)/13>=a})}});
+    hx=f[0]+(144-f[0])*u;hy=f[1]+(148-f[1])*u;kod(hx,hy,7);ci(hx,hy,4,1,true)}
+  else{b=(e-.35)/.55;fr=XP.C.map(function(_,i){return Math.max(0,Math.min(1,(b-.45*i/(n-1))/.55))});ego(XP,XV,144,148,96,yaw,0,fr)}
+  xcard(XP,0)},
+'explore-step':function(){var per=2.2,k=Math.floor(T/per),u=Math.min(1,(T-k*per)/.6),s=k%5,a0=xface(XV,(k+4)%5),d=xface(XV,s)-a0;
+  d-=Math.round(d/6.283)*6.283;u=u*u*(3-2*u);xview(XP,XV,s,a0+d*u,XHINT)},
+'explore-detail':function(){hdr('answers','recall','Explore');pages(458,2,0);meter(484);tx('Pricing plan',0,36,3);
+  ['• Wants the deck by 20 Nov, before','   the board meets.','• Asked for two price options, not three.','• Worried about the cost of training.','• Liked the pilot results from Atlas.'].forEach(function(s,i){tx(s,0,72+i*27,4)});
+  xorb(XP,XV,510,112,40,xface(XV,0),0);pfc('MEETING  ·  12 NOV',510,170,1,.6);pfc('WITH SARAH CHEN',510,184,1,.4);
+  tx('Swipe page  ·  Tap back',0,255,1)},
+'explore-one':function(){xview(X1,X1V,0,xface(X1V,0)+T*.12,'Tap open  ·  Double tap close')},
+'explore-long':function(){xview(XL,XLV,0,xface(XLV,0)+T*.12,XHINT)},
+'explore-kinds':function(){xview(X6,X6V,0,xface(X6V,0)+T*.12,XHINT)},
+'explore-empty':function(){var i,g;hdr('answers','recall','Explore');meter(484);
+  for(i=0;i<120;i+=3){g=i/120*6.283;p(144+Math.cos(g)*72,148+Math.sin(g)*26,.3)}
+  kod(144,148,7);ci(144,148,4,1,true);xcard(X0,0);tx('Double tap close',0,255,1)}},
 code:{
 working:function(){hdr('code','working','Working');tabs(462);
   tx('“Add a dark mode toggle to the',0,36,2);tx('settings page”',0,63,2);

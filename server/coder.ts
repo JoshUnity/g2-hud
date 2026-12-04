@@ -4,7 +4,11 @@ import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { query, type HookCallback, type PermissionResult, type Query, type SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import type { CodeView } from "../src/core/protocol";
+import { APPROVAL_TEXT_MAX, clip, editedLines, LOG_LINES, MAX_FILES, MAX_FOLDERS, MAX_PATH, MIN_SHOWN_MS, visible } from "../src/core/codekit";
 import { log } from "./log";
+
+// The pure parts live in src/core/codekit.ts, shared with the store build. These names stay exported from here.
+export { APPROVAL_TEXT_MAX, editedLines, MAX_FILES, MAX_FOLDERS, MIN_SHOWN_MS };
 
 /**
  * Claude Code, driven from the glasses. Runs in one project folder (a CODE_DIRS entry),
@@ -13,12 +17,6 @@ import { log } from "./log";
  */
 
 const APPROVAL_TIMEOUT_MS = 120_000;
-/**
- * An allow for a request that went on show less than this long ago is ignored, whatever client sends it:
- * a second click on the phone page must not allow the next queued request unread. As MIN_SEEN_MS on the glasses.
- */
-export const MIN_SHOWN_MS = 700;
-const LOG_LINES = 40;
 
 /** Tools that only track the plan. */
 const PLAN = new Set(["TodoWrite"]);
@@ -144,33 +142,6 @@ export function agentGate(root: string): HookCallback {
   };
 }
 
-/** The lines of a text: none for "", else the number of lines (a final line break does not start another). */
-const lineCount = (text: unknown): number => (typeof text === "string" && text !== "" ? text.replace(/\n$/, "").split("\n").length : 0);
-
-/** The lines a file edit adds and removes, from its input (Edit, MultiEdit, Write, NotebookEdit); 0 and 0 for anything else. */
-export function editedLines(tool: string, input: Record<string, unknown>): { added: number; removed: number } {
-  switch (tool) {
-    case "Edit":
-      return { added: lineCount(input.new_string), removed: lineCount(input.old_string) };
-    case "MultiEdit": {
-      const edits = Array.isArray(input.edits) ? (input.edits as Record<string, unknown>[]) : [];
-      let added = 0;
-      let removed = 0;
-      for (const e of edits) {
-        added += lineCount(e?.new_string);
-        removed += lineCount(e?.old_string);
-      }
-      return { added, removed };
-    }
-    case "Write":
-      return { added: lineCount(input.content), removed: 0 };
-    case "NotebookEdit":
-      return { added: lineCount(input.new_source), removed: 0 };
-    default:
-      return { added: 0, removed: 0 };
-  }
-}
-
 /** Shell programs and sub-commands that reach the network. The note "needs network" is shown only for these, so it is never wrong the other way. */
 const NETWORK_COMMAND =
   /(^|[\s;&|(`$])(curl|wget|ssh|scp|sftp|rsync|nc|ncat|telnet|ping|dig|nslookup|npx|pipx|git\s+(clone|fetch|pull|push)|npm\s+(install|i|ci|add|update|publish|view|info|audit)|pnpm\s+(install|i|add|update|dlx)|yarn(\s+(install|add|up|dlx))?|bun\s+(install|i|add|x)|pip3?\s+install|uv\s+(pip|add|sync)|cargo\s+(install|add|fetch|update|publish)|go\s+(get|install)|brew\s+(install|update|upgrade)|apt(-get)?\s+(install|update|upgrade)|docker\s+(pull|push|login)|gh)(\s|$)/;
@@ -188,9 +159,6 @@ export function shortFolder(root: string): string {
   return text.length > 80 ? `…${text.slice(-79)}` : text;
 }
 
-/** The most files a view lists, and the longest path it may carry (the schema in src/core/protocol.ts refuses more). */
-export const MAX_FILES = 24;
-const MAX_PATH = 120;
 /**
  * The project file a tool call touches: a path relative to the project root with "/" separators, and
  * whether it was read or edited. Null for a call with no file, a folder, a path outside the project (links
@@ -221,7 +189,6 @@ const TREE_SKIP = new Set(["node_modules"]);
 const TREE_DEPTH = 3;
 const TREE_COUNT = 200;
 const TREE_LOOKED = 2000;
-export const MAX_FOLDERS = 12;
 
 function countFiles(dir: string, depth: number, budget: { files: number; looked: number }): void {
   let entries;
@@ -263,11 +230,6 @@ export function projectTree(root: string): { name: string; files: number }[] {
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
-const clip = (text: string, max: number) => {
-  const one = text.replace(/\s+/g, " ").trim();
-  return one.length > max ? one.slice(0, max - 1) + "…" : one;
-};
-
 /** One line for the glasses about a tool call. */
 export function describeTool(tool: string, input: Record<string, unknown>, root: string): string {
   const path = (key: string) => {
@@ -304,22 +266,6 @@ export function describeTool(tool: string, input: Record<string, unknown>, root:
       return clip(`${tool} ${JSON.stringify(input)}`, 70);
   }
 }
-
-/** Approval text longer than this is denied: nobody can review it on the glasses. */
-export const APPROVAL_TEXT_MAX = 3000;
-
-/**
- * Every character the glasses can draw; the rest is shown as \u{…}, because the font drops unknown glyphs silently.
- * The firmware font has no backtick (U+0060), so a backtick (shell command substitution) shows as \u{60}.
- * A real backslash that starts what looks like such an escape ("\u{") shows as \u{5c}, so typed text can never pass for
- * an escape: every "\u{" the wearer reads is one this function wrote.
- */
-const visible = (text: string) =>
-  text
-    .replace(/\r\n?/g, "\n")
-    .replace(/\t/g, " ")
-    .replace(/\\(?=u\{)/g, "\\u{5c}")
-    .replace(/[^\x20-\x5f\x61-\x7e\n]/gu, (ch) => `\\u{${ch.codePointAt(0)!.toString(16)}}`);
 
 /**
  * The whole tool call, as the wearer must see it to approve it: nothing cut,

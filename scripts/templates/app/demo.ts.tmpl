@@ -1,0 +1,12 @@
+import type { Reading } from "./view";
+
+/**
+ * `?demo=<scene>`: input only. A demo gives the app the same data the server would, and never draws or picks a
+ * state: the screen comes from the one live path (DESIGN.md, "Demos supply input only").
+ * Returns the reading at `ms` since the page opened, or null when there is no demo.
+ */
+export function demoSource(search: string): ((ms: number) => Reading) | null {
+  const scene = new URLSearchParams(search).get("demo");
+  if (scene === null) return null;
+  return (ms) => ({ text: `Demo ${Math.floor(ms / 1000)}` });
+}

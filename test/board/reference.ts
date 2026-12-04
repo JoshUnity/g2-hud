@@ -30,7 +30,7 @@ export const BOARD_LOGO_MS = 1600;
 
 /** The engine's own screen names, by app. */
 export const BOARD_SCREENS: Record<BoardApp, string[]> = {
-  answers: ["listening", "recall", "answer"],
+  answers: ["listening", "recall", "answer", "explore", "explore-enter", "explore-step", "explore-detail", "explore-one", "explore-long", "explore-empty", "explore-kinds"],
   code: ["working", "allow"],
   hackos: ["waking", "answer"],
   around: ["live"],
@@ -61,6 +61,9 @@ function levelOf(style: string): number {
   return m ? Math.round((Number(m[2]) / 250) * 15) : 0;
 }
 
+/** True when a text line's top-left corner is inside the box. */
+const inside = (t: BoardText, x: number, y: number, w: number, h: number): boolean => t.x >= x && t.x < x + w && t.y >= y && t.y < y + h;
+
 /** Draws the board frame for `app` and `screen` at time `t` (seconds). Screen `intro` is the logo, the opening, then the live screen. */
 export function boardFrame(app: BoardApp, screen: string, t: number): { pixels: Uint8Array; texts: BoardText[] } {
   const pixels = new Uint8Array(BOARD_W * BOARD_H);
@@ -73,6 +76,8 @@ export function boardFrame(app: BoardApp, screen: string, t: number): { pixels: 
     globalAlpha: 1,
     fillRect(x: number, y: number, w: number, h: number): void {
       const level = levelOf(this.fillStyle);
+      // A black box drawn over a text line wipes it (the explore entrance clears "Recall" to write a longer status).
+      if (level === 0) for (let i = texts.length - 1; i >= 0; i--) if (inside(texts[i]!, x, y, w, h)) texts.splice(i, 1);
       for (let row = Math.max(0, y); row < Math.min(BOARD_H, y + h); row++)
         for (let col = Math.max(0, x); col < Math.min(BOARD_W, x + w); col++) pixels[row * BOARD_W + col] = level;
     },

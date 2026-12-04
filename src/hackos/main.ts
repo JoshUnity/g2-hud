@@ -22,7 +22,7 @@ import { demoView } from "./demo";
 import { ICON, ORDER } from "./icon";
 import { BOOT_MS, bootParam, hackFps, renderHack } from "./render";
 import {
-  BODY_BOX, HOLD_DROPPED_NOTE, HOLD_LIMIT_NOTE, MAX_HOLD_MS, TEXT_BOXES, bootScreen, doubleTapAction, hackScreen, stoppable, type HackScreen,
+  BODY_BOX, HOLD_DROPPED_NOTE, HOLD_LIMIT_NOTE, MAX_HOLD_MS, TEXT_BOXES, atRestAndEmpty, bootScreen, doubleTapAction, hackScreen, stoppable, type HackScreen,
 } from "./view";
 
 /**
@@ -378,6 +378,8 @@ function dropHold(note: string): void {
 }
 
 function stopOrNew(): void {
+  // Nothing to stop or clear: the system exit dialog (the root page must offer it; mode 0 is not accepted).
+  if (atRestAndEmpty(view)) return void bridge?.shutDownPageContainer(1);
   const action = doubleTapAction(view, endedAt, Date.now());
   if (action) server.send({ type: action });
 }
@@ -399,6 +401,8 @@ talkEl?.addEventListener("pointerleave", () => void talk(false));
 // Hold Space to talk, unless you are typing.
 const typing = () => document.activeElement instanceof HTMLInputElement && document.activeElement.value !== "";
 document.addEventListener("keydown", (event) => {
+  // The store build's phone page is the set-up screen: Space belongs to its fields and buttons.
+  if (import.meta.env.VITE_STORE === "1") return;
   if (event.code !== "Space" || event.repeat || typing()) return;
   event.preventDefault();
   void talk(true);
@@ -477,6 +481,8 @@ function shutdown(): void {
 }
 
 async function start(): Promise<void> {
+  // The store build: the phone page is the set-up screen (keys, test, status).
+  if (import.meta.env.VITE_STORE === "1") void import("../store/setup/mount").then((m) => m.mountSetup("hackos"));
   // The SDK returns a bridge in any browser, also with no Even app around it.
   const host = await waitForEvenAppBridge();
   // Listens from now on, so an exit during the intro or while the page is built is not lost.

@@ -88,6 +88,15 @@ export function doubleTapAction(view: HackView | null, endedAt: number, now: num
   return now - endedAt >= NEW_CHAT_GRACE_MS ? "hack_new" : null;
 }
 
+/**
+ * True when there is nothing to stop and nothing to clear: the app is at rest (or not set up, or not connected yet)
+ * with no conversation on show. A double tap then opens the system exit dialog instead of starting a new chat.
+ */
+export function atRestAndEmpty(view: HackView | null): boolean {
+  if (!view) return true;
+  return (view.state === "idle" || view.state === "off") && view.history.length === 0 && view.prompt === "" && view.answer === "";
+}
+
 const seconds = (view: HackView, now: Date) => (view.startedAt ? Math.max(0, Math.floor((now.getTime() - view.startedAt) / 1000)) : 0);
 
 /**

@@ -1,7 +1,23 @@
 import { LIGHT, bodyContent, bodyLinesFor, type Cell } from "../core/hud";
-import { clipPx, clockText, fitPx, paginatePx } from "../core/text";
+import type { ClientMessage, RecallGraph } from "../core/protocol";
+import { clipPx, clockText, fitPx, paginatePx, textWidth } from "../core/text";
+import {
+  DETAIL_WAIT_S,
+  detailArrived,
+  detailPages,
+  detailTimedOut,
+  entrance,
+  exploreStep,
+  firstName,
+  fitBoard,
+  moving,
+  openExplore,
+  yawAt,
+  type ExploreState,
+  type Gesture,
+} from "./explore";
 import { iconFrame, type IconMode } from "./header";
-import { RIBBON_COLUMNS, type LensModel, type RecallDraw, type SourcesDraw } from "./lens";
+import { RIBBON_COLUMNS, type ExploreDraw, type LensModel, type RecallDraw, type SourcesDraw } from "./lens";
 import { findNode, linkedNodes, sourceNodes, type Vault } from "./vault";
 
 /** Answers: the state of the page, and the pure function that turns it into what the lens shows. */
@@ -45,7 +61,8 @@ const MAX_SQUARES = 6;
 export type HudMode = "connecting" | "listening" | "paused" | "thinking" | "answer" | "error";
 
 /** The card of a recall cue: every part is optional. */
-export type RecallCard = { lead?: string; met?: number; seen?: string; last?: string; open?: string };
+/** `labels`: other micro caps for the lines (a web profile says "WEB", "BORN", "SIGNS"). */
+export type RecallCard = { lead?: string; met?: number; seen?: string; last?: string; open?: string; labels?: { title?: string; seen?: string; last?: string; open?: string } };
 
 /**
  * A recall cue from the server. `shownAt` is null while it waits for room on the lens.
@@ -56,6 +73,8 @@ export type HudCue = {
   facts: string[];
   id?: number;
   card?: RecallCard;
+  /** The person's own graph: Recall · Explore opens on it. */
+  graph?: RecallGraph;
   arrivedAt: number;
   shownAt: number | null;
   onLensAt?: number;
@@ -79,6 +98,8 @@ export type HudState = {
   toast: { text: string; until: number } | null;
   cue: HudCue | null;
   vault: Vault | null;
+  /** Recall · Explore, while it is open. It holds the lens: an answer or a cue that comes meanwhile waits. */
+  explore: ExploreState | null;
 };
 
 export const initialState = (): HudState => ({
@@ -93,7 +114,15 @@ export const initialState = (): HudState => ({
   toast: null,
   cue: null,
   vault: null,
+  explore: null,
 });
+
+/** A line of parts joined by "  ·  ": whole parts are dropped from the end until it fits, so no part is cut in the middle. */
+export function fitParts(text: string, maxPx: number): string {
+  const parts = text.split("  ·  ");
+  while (parts.length > 1 && textWidth(parts.join("  ·  ")) > maxPx) parts.pop();
+  return fitPx(parts.join("  ·  "), maxPx);
+}
 
 /** The four text lines of the recall card, at (304, 82), (304, 109), (304, 154) and (304, 198): "" when the part is absent. */
 export function cardLines(cue: { facts: string[]; card?: RecallCard }): [string, string, string, string] {
@@ -109,7 +138,7 @@ export function cardLines(cue: { facts: string[]; card?: RecallCard }): [string,
   const rest = comma < 0 ? "" : lead.slice(comma + 1).trim();
   const met = card.met !== undefined ? `met ${card.met} ${card.met === 1 ? "time" : "times"}` : "";
   const second = [rest, met].filter((part) => part !== "").join("  ·  ");
-  return [fitPx(first, CARD_WIDTH), fitPx(second, CARD_WIDTH), fitPx(card.last ?? "", CARD_WIDTH), fitPx(card.open ?? "", CARD_WIDTH)];
+  return [fitPx(first, CARD_WIDTH), fitPx(second, CARD_WIDTH), fitPx(card.last ?? "", CARD_WIDTH), card.labels?.open ? fitParts(card.open ?? "", CARD_WIDTH) : fitPx(card.open ?? "", CARD_WIDTH)];
 }
 
 /** The text that proves the recall view is on the lens: the first card line that has text. */
@@ -130,6 +159,7 @@ export function recallFor(state: HudState, entrance = 1): RecallDraw | null {
     seen: cue.card?.seen ? cue.card.seen : null,
     hasLast: lines[2] !== "",
     hasOpen: lines[3] !== "",
+    labels: cue.card?.labels,
     entrance,
   };
 }
@@ -205,6 +235,7 @@ export function cueText(cue: { name: string; facts: string[]; card?: RecallCard 
  * In thinking, only a cue already drawn keeps its place; a waiting cue never covers the quoted question.
  */
 export function cueRoom(state: HudState, now: number, drawn: boolean): boolean {
+  if (state.explore) return false;
   if (state.mode === "listening") return true;
   if (state.mode === "answer") return state.answeredAt !== null && now - state.answeredAt > DIM_AFTER_MS;
   if (state.mode === "thinking") return drawn;
@@ -212,9 +243,9 @@ export function cueRoom(state: HudState, now: number, drawn: boolean): boolean {
 }
 
 /** A new cue replaces a waiting cue, an expired cue or a cue for the same name. A drawn cue for another name keeps the place. */
-export function acceptCue(current: HudCue | null, message: { name: string; facts: string[]; id?: number; card?: RecallCard }, now: number): HudCue {
+export function acceptCue(current: HudCue | null, message: { name: string; facts: string[]; id?: number; card?: RecallCard; graph?: RecallGraph }, now: number): HudCue {
   if (current && current.shownAt !== null && current.name !== message.name && now - cueStart(current) < CUE_MS) return current;
-  return { name: message.name, facts: [...message.facts], id: message.id, card: message.card, arrivedAt: now, shownAt: null, seen: false };
+  return { name: message.name, facts: [...message.facts], id: message.id, card: message.card, ...(message.graph ? { graph: message.graph } : {}), arrivedAt: now, shownAt: null, seen: false };
 }
 
 /**
@@ -243,8 +274,105 @@ export function confirmCue(cue: HudCue | null, content: string, now: number): Hu
   return { ...cue, onLensAt: now };
 }
 
+/** The recall view is on the lens: the cue is drawn and in its 10 s, while listening, with the person in the vault graph. */
+function recallOn(state: HudState, at: number, entrance = 1): RecallDraw | null {
+  return cueOnLens(state, at) && state.mode === "listening" ? recallFor(state, entrance) : null;
+}
+
+/** The cue is drawn and in its 10 s, and there is room for it. */
+const cueOnLens = (state: HudState, at: number): boolean =>
+  state.cue !== null && state.cue.shownAt !== null && at - cueStart(state.cue) < CUE_MS && cueRoom(state, at, true);
+
+/** Recall's status: "Recall", with "  ·  Swipe to explore" when the cue brings the person's graph. A web profile says "Profile". */
+function recallStatus(cue: HudCue): string {
+  if (cue.card?.labels?.seen === "WEB") return "Profile";
+  return cue.graph ? "Recall  ·  Swipe to explore" : "Recall";
+}
+
+export const EXPLORE_HINT = "Swipe next  ·  Tap open  ·  Double tap close";
+export const EXPLORE_HINT_ONE = "Tap open  ·  Double tap close";
+export const EXPLORE_HINT_NONE = "Double tap close";
+export const DETAIL_HINT = "Swipe page  ·  Tap back";
+export const DETAIL_HINT_ONE = "Tap back";
+/** Detail's title in the question place: one line, 440 px. */
+const DETAIL_TITLE = 440;
+
+/** Recall · Explore on the lens: the top level (graph and card) or one link's Detail (title, lines and the still orb). */
+function exploreScreen(state: HudState, ex: ExploreState, at: number, env: Env): Screen {
+  const t = env.t;
+  const toastOn = state.toast !== null && state.toast.until > at;
+  const detail = ex.detail;
+  const pages = detail ? detailPages(detail.lines) : [];
+  const page = detail ? Math.min(detail.page, pages.length - 1) : 0;
+  const loading = detail !== null && detail.lines === null;
+  const e = entrance(ex, t);
+  const n = ex.data.links.length;
+  const link = ex.data.links[ex.sel];
+  const empty = { content: "", color: LIGHT.ambient };
+
+  const status = toastOn && state.toast ? state.toast.text : loading ? "Explore  ·  Loading…" : "Explore";
+  let question: Cell = { content: "", color: LIGHT.near };
+  let body: Cell = { content: "", color: LIGHT.primary };
+  let hint: Cell = empty;
+  let card: [Cell, Cell, Cell, Cell] = [empty, empty, empty, empty];
+  if (detail) {
+    question = { content: fitBoard(detail.title, DETAIL_TITLE), color: LIGHT.near };
+    if (!loading) {
+      body = { content: pages[page] ?? "", color: LIGHT.primary };
+      hint = { content: pages.length > 1 ? DETAIL_HINT : DETAIL_HINT_ONE, color: LIGHT.ambient };
+    }
+  } else {
+    if (e >= 1) hint = { content: n === 0 ? EXPLORE_HINT_NONE : n === 1 ? EXPLORE_HINT_ONE : EXPLORE_HINT, color: LIGHT.ambient };
+    const first = firstName(ex.data.name);
+    card =
+      link
+        ? [{ content: fitBoard(link.title, CARD_WIDTH), color: LIGHT.primary }, { content: fitBoard(link.about, CARD_WIDTH), color: LIGHT.near }, empty, empty]
+        : [{ content: fitBoard(`No notes link to ${first} yet.`, CARD_WIDTH), color: LIGHT.near }, { content: fitBoard(`Add a link to ${first} in a note.`, CARD_WIDTH), color: LIGHT.secondary }, empty, empty];
+  }
+
+  const saved = toastOn && state.toast?.text.startsWith("Saved");
+  const icon: IconMode = saved ? "saved" : "answer";
+  const hearing = state.mode === "listening" || state.mode === "answer" || state.mode === "thinking";
+  const draw: ExploreDraw = {
+    data: ex.data,
+    sel: ex.sel,
+    yaw: detail ? detail.yaw : yawAt(ex.motion, t),
+    entrance: e,
+    vault: state.vault,
+    focus: ex.focus,
+    detail: detail !== null,
+    moving: e < 1 || moving(ex, t),
+  };
+  const shownPages = detail && !loading && pages.length > 1 ? { count: Math.min(MAX_SQUARES, pages.length), current: Math.min(MAX_SQUARES - 1, page) } : null;
+  const lens: LensModel = {
+    clock: env.clock,
+    icon: iconFrame(icon, env.t, env.since, env.level),
+    meter: hearing ? env.meter : null,
+    view: "explore",
+    ribbon: null,
+    open: null,
+    recall: null,
+    sources: null,
+    explore: draw,
+    pages: shownPages,
+  };
+  return {
+    lens,
+    icon,
+    status: { content: status, color: LIGHT.near },
+    question,
+    body,
+    hint,
+    card,
+    page: state.page,
+    pageCount: 1,
+    recall: null,
+  };
+}
+
 export function screen(state: HudState, now: Date, env: Env = idleEnv(now)): Screen {
   const at = now.getTime();
+  if (state.explore) return exploreScreen(state, state.explore, at, env);
   const streaming = state.mode === "answer" && state.answeredAt === null;
   const sources = sourcesFor(state);
   const answerPages = paginatePx(formatAnswer(state.answer) + (streaming ? CARET : ""), ANSWER_LINES, sources ? BODY_NARROW : BODY_WIDE);
@@ -252,11 +380,11 @@ export function screen(state: HudState, now: Date, env: Env = idleEnv(now)): Scr
   const toastOn = state.toast !== null && state.toast.until > at;
 
   const cueOn = state.cue !== null && state.cue.shownAt !== null && at - cueStart(state.cue) < CUE_MS && cueRoom(state, at, true);
-  const recall = cueOn && state.mode === "listening" ? recallFor(state, env.entrance) : null;
+  const recall = recallOn(state, at, env.entrance);
 
   let status: string;
   if (toastOn && state.toast) status = state.toast.text;
-  else if (recall) status = "Recall";
+  else if (recall && state.cue) status = recallStatus(state.cue);
   else if (state.mode === "connecting") status = "Connecting";
   else if (state.mode === "paused") status = "Paused";
   else if (state.mode === "thinking") status = "Thinking";
@@ -303,6 +431,7 @@ export function screen(state: HudState, now: Date, env: Env = idleEnv(now)): Scr
     open: env.open !== null && listeningLens ? { r: env.open, vault: state.vault } : null,
     recall,
     sources,
+    explore: null,
     pages: state.mode === "answer" && answerPages.length > 1 ? { count: Math.min(MAX_SQUARES, answerPages.length), current: Math.min(MAX_SQUARES - 1, page) } : null,
   };
 
@@ -324,7 +453,7 @@ export function screen(state: HudState, now: Date, env: Env = idleEnv(now)): Scr
 export const OPEN_MS = 3000;
 
 /** True in the plain listening state: nothing on the body, no cue, no answer, no error. A toast is fine. */
-export const plainListening = (state: HudState): boolean => state.mode === "listening" && state.answer === "" && state.cue === null;
+export const plainListening = (state: HudState): boolean => state.mode === "listening" && state.answer === "" && state.cue === null && state.explore === null;
 
 /**
  * Progress of the opening from 0 to 1, or null when it is not on: it was never started, it has ended,
@@ -337,3 +466,56 @@ export function openRatio(state: HudState, startedAt: number | null, now: number
   const r = (now - startedAt) / OPEN_MS;
   return r >= 0 && r < 1 ? r : null;
 }
+
+// ---- Recall · Explore: the gestures and messages ------------------------------------------------------------------
+
+/** What the page does after an Explore input: the new state, the messages to send, a toast, and timers to set. */
+export type ExploreResult = {
+  state: Partial<HudState>;
+  send: ClientMessage[];
+  toast?: { text: string; ms: number };
+  /** Render again after this many seconds (the entrance's end shows the hint). */
+  renderAfter?: number;
+  /** Detail asked at this lens time: check after DETAIL_WAIT_S that it came. */
+  waitFor?: number;
+};
+
+/** The toast when Detail gets no lines (spec: Load failed). */
+export const failedToast = (name: string): { text: string; ms: number } => ({ text: `Links failed  ·  ${name}`, ms: 6000 });
+
+/**
+ * A gesture at lens time `t` (seconds) and wall time `now` (ms): swipe down on a recall cue with a graph opens Explore
+ * (swipe up there does nothing); in Explore every tap, double tap and swipe is Explore's. Null: not Explore's
+ * gesture, so the page handles it as before (tap pauses, double tap clears or exits, swipes page an answer).
+ */
+export function exploreGesture(state: HudState, g: Gesture, t: number, now: number): ExploreResult | null {
+  const ex = state.explore;
+  if (!ex) {
+    // The cue on the lens while listening: the Recall graph view, or its two text lines when the vault graph has no
+    // node for the person (or there is no vault graph). Either way the person's own graph opens Explore.
+    const cue = state.cue;
+    if (!cue?.graph || state.mode !== "listening" || !cueOnLens(state, now) || (g !== "down" && g !== "up")) return null;
+    if (g === "up") return { state: {}, send: [] };
+    const explore = openExplore(cue.name, cue.graph, recallFor(state)?.focus ?? null, t);
+    // The cue is used up: its 10 s stop, and a new cue waits until Explore closes.
+    return { state: { explore, cue: null }, send: cue.seen ? [] : [{ type: "recall_shown", name: cue.name }], renderAfter: entrance(explore, t) < 1 ? 0.9 : undefined };
+  }
+  const result = exploreStep(ex, g, t);
+  if (result.open) return { state: { explore: result.explore }, send: [{ type: "recall_open", name: ex.data.name, id: result.open }], waitFor: t };
+  return { state: { explore: result.explore }, send: [] };
+}
+
+/** `recall_detail` at lens time `t`: the lines of the open Detail, or a failure toast when it has none. */
+export function exploreDetail(state: HudState, message: { name: string; id: string; title?: string; lines: string[] }, t: number): ExploreResult | null {
+  if (!state.explore) return null;
+  const { explore, failed } = detailArrived(state.explore, message, t);
+  return { state: { explore }, send: [], ...(failed ? { toast: failedToast(explore.data.name) } : {}) };
+}
+
+/** DETAIL_WAIT_S after the tap: Detail asked at `askedAt` still has no lines, so it closes with the failure toast. */
+export function exploreWaited(state: HudState, askedAt: number, t: number): ExploreResult | null {
+  const explore = state.explore ? detailTimedOut(state.explore, askedAt, t) : null;
+  return explore ? { state: { explore }, send: [], toast: failedToast(explore.data.name) } : null;
+}
+
+export { DETAIL_WAIT_S };

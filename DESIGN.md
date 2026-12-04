@@ -227,6 +227,7 @@ Each app has one opening that fits it. The launch intro (see "The intro") comes 
 | HackOS | The core boots | 2000 ms | The core image | When the first view arrives and the app is at rest |
 | Around | The map loads in depth | 2400 ms | The four map tiles | Each time a map first appears (no picture, then a picture) |
 | Sky | The radar acquires | 3000 ms | The airspace, the panel and the numbers | Each time the feed first goes live, and again when it returns to live |
+| Sight | The sight powers on | 700 ms | The reticle | Once, when the page opens. The light steps up in 3 steps to the chosen level |
 
 ## Demo scenes and parameters
 
@@ -242,11 +243,32 @@ Every app takes the same parameters in its page URL. A demo needs no server and 
 
 | App | Scenes |
 |---|---|
-| Answers | `idle`, `speaking`, `thinking`, `answer`, `long`, `sources`, `paused`, `saved`, `error`, `recall`, `cue` |
+| Answers | `idle`, `speaking`, `thinking`, `answer`, `long`, `sources`, `paused`, `saved`, `error`, `recall`, `cue`, `profile`, `explore`, `explore-enter`, `explore-step`, `explore-detail`, `explore-one`, `explore-long`, `explore-empty`, `explore-kinds` (these play messages and gestures on the lens clock) |
 | Code | `idle`, `recording`, `transcribing`, `working`, `approval`, `approval-long`, `done`, `long`, `error`, `setup` |
 | HackOS | `idle`, `recording`, `transcribing`, `waking`, `thinking`, `answering`, `done`, `long`, `error`, `setup` |
 | Around | `1` (live), `quiet`, `nolink`, `stale`, `nofix` |
 | Sky | `1` (live), `empty`, `nolink`, `stale`, `loops`, `nodata`, `nopos`, `nokey` |
+
+## Sight
+
+A reflex sight. The lens is clear apart from the header and one reticle at the centre. Sight needs no server and no network.
+
+| Id | Name | Kind | x | y | Width | Height |
+|---|---|---|---|---|---|---|
+| 1, 2 | hdr-l, hdr-r | image (header, clock in hdr-r) | 0 / 288 | 0 | 288 | 32 |
+| 3 | reticle | image | 216 | 72 | 144 | 144 |
+| 4 | status | text | 32 | 0 | 440 | 27 |
+| 5 | hint | text, takes input | 0 | 261 | 576 | 27 |
+
+The reticle image's pixel (72, 72) is the centre of the lens and the aim point: every shape lights it, and every shape is a mirror image left to right. A shape or light change sends one 144 x 144 image. The 8 shapes are in `src/sight/reticles.ts`. The 3 light levels are High (255), Mid (level 11) and Low (level 7). The status reads "Sight  ·  Holo  ·  High". The hint "Swipe shape  ·  Tap light  ·  Double tap exit" shows for 6 s after the page opens, then the line is empty. The choice is saved on the phone.
+
+| Gesture | Action |
+|---|---|
+| Swipe down / up | Next / previous reticle |
+| Tap | Next light level (High, Mid, Low) |
+| Double tap | The system exit dialog |
+
+The phone page shows the lens as it is now, the 8 reticles as buttons, a light switch and the gestures. A pick there takes the same path as a swipe.
 
 ## Answers
 
@@ -277,6 +299,7 @@ One fixed page serves every state (12 containers). Tiles have `zOrderIndex` 1 to
 |---|---|
 | Listening | Status "Listening". The hint "Tap pause  ·  Double tap clear  ·  Hold save" on the last body line. The ribbon is live: a dotted baseline whose columns rise with your voice, newest sample in the middle |
 | Recall (with a vault graph) | The vault turns in the graph. The person is ringed. Up to 3 linked notes are lit and labelled in micro caps. A dashed leader runs to the card. The card holds PERSON, the name in dots, the note and person counts. The card's text lines show beside it. The ribbon is off. It lasts 10 s |
+| Web profile | After "look up <name>": the status says "Looking up  ·  <name>" while the search runs. The result uses the recall view with other micro caps: WEB and the date, BORN (or BASED IN), SIGNS (or KNOWN FOR). Not on the board yet |
 | Recall (without a graph) | The cue takes the question: two lines, "NAME  ·  fact 1", then the next facts |
 | Thinking | Status "Thinking". The question is quoted in the prompt. The body is empty |
 | Answer | Status "Answer", with "  ·  2/3" on more than one page. 7 lines a page. The answer steps back in light: 3 after 20 s, 2 after 30 s |

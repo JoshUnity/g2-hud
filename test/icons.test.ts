@@ -118,7 +118,7 @@ describe("checkIconPixels", () => {
 });
 
 describe("app icons", () => {
-  it("lists five apps", () => expect(ICON_APPS).toHaveLength(5));
+  it("lists six apps", () => expect(ICON_APPS).toHaveLength(6));
 
   it.each(ICON_APPS)("%s has a valid icon, a unit-range order and portal-valid pixels", async (app) => {
     const { ICON, ORDER } = (await import(`../src/${app}/icon.ts`)) as { ICON: IconGrid; ORDER: IconOrder };

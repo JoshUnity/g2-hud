@@ -1,4 +1,5 @@
 import type { TabState } from "../core/board";
+import { isFreshView } from "../core/codekit";
 import { LIGHT, type Cell } from "../core/hud";
 import type { ClientMessage, CodeHub, CodeView } from "../core/protocol";
 import { MAX_TEXT_BYTES, clipPx, clockText, fitBytes, fitPx, paginatePx, textWidth } from "../core/text";
@@ -312,4 +313,14 @@ export function doubleTapAction(target: ApprovalRef | null, tab: number, view: C
   if (view.state === "working" || view.state === "transcribing") return { type: "code_stop", tab };
   if (busy(view)) return null;
   return now - restSince >= NEW_SESSION_GRACE_MS ? { type: "code_new", tab } : null;
+}
+
+/**
+ * Whether a double tap opens the system exit dialog. The root page must offer it, so it does when the tap has nothing
+ * to deny, stop or reset: no tab is shown yet, or the tab is fresh at rest and the action would only start a new
+ * session. A request, a run, or a session with content keeps its double tap (deny, stop, new).
+ */
+export function doubleTapExits(view: CodeView | null, action: ClientMessage | null): boolean {
+  if (!view) return action === null;
+  return action?.type === "code_new" && isFreshView(view);
 }

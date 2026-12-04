@@ -243,14 +243,43 @@ describe("Session vault recall", () => {
     expect(ws.cues()).toHaveLength(4);
   });
 
-  it("never cues a topic, an unknown name or a blocked name", () => {
+  it("sends the person's graph with the cue, and answers recall_open with the detail of one connection", () => {
+    const ws = open();
+    ws.text({ type: "ask", text: "Hi Sarah, good to see you." });
+    const cue = ws.cues()[0]!;
+    const graph = cue.graph!;
+    expect(graph.connections.map((c) => [c.kind, c.title])).toEqual(expect.arrayContaining([["meeting", "Pricing plan with Sarah"], ["daily", "2026-11-20"]]));
+    expect(graph.total).toBeGreaterThanOrEqual(graph.connections.length);
+    expect(JSON.stringify(graph)).not.toMatch(/ZEBULON|Secret Person/);
+    // The daily note's sentence that names her is on the lens; the rest of the diary is not, and none of it goes to Claude.
+    expect(graph.connections.find((c) => c.kind === "daily")!.about).toContain("Lunch with Sarah Chen.");
+    for (const stream of streams) expect(stream.vaultNotes ?? "").not.toContain("Lunch with");
+
+    const meeting = graph.connections.find((c) => c.kind === "meeting")!;
+    ws.text({ type: "recall_open", name: cue.name, id: meeting.id });
+    const detail = ws.sent.at(-1) as Extract<ServerMessage, { type: "recall_detail" }>;
+    expect(detail).toMatchObject({ type: "recall_detail", name: cue.name, id: meeting.id, title: "Pricing plan with Sarah" });
+    expect(detail.lines).toContain("Decided: Keep the free tier");
+    ws.text({ type: "recall_open", name: "Nobody Known", id: meeting.id });
+    expect(ws.sent.at(-1)).toEqual({ type: "recall_detail", name: "Nobody Known", id: meeting.id, lines: [] });
+
+    // A topic's cue goes without a person graph.
+    later(25_000);
+    ws.text({ type: "ask", text: "How is the Atlas migration going?" });
+    expect(ws.cues().at(-1)?.graph).toBeUndefined();
+  });
+
+  it("cues a topic that has a note with the TOPIC card, and never an unknown name or a blocked name", () => {
     const ws = open();
     ws.text({ type: "ask", text: "How is the Atlas migration going?" });
     later(25_000);
     ws.text({ type: "ask", text: "I met Secret Person yesterday." });
     later(25_000);
     ws.text({ type: "ask", text: "Will you send it over?" });
-    expect(ws.cues()).toEqual([]);
+    const cues = ws.cues() as { name: string; card?: { labels?: { title?: string } } }[];
+    expect(cues.map((cue) => cue.name)).toEqual(["Atlas migration"]);
+    expect(cues[0]?.card?.labels).toEqual({ title: "TOPIC" });
+    expect(JSON.stringify(cues)).not.toContain("ZEBULON");
     expect(streams[0]!.vaultNotes).toContain("Atlas migration");
     for (const stream of streams) expect(stream.vaultNotes ?? "").not.toContain("ZEBULON");
   });

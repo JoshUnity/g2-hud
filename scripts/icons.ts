@@ -13,7 +13,7 @@ import { ICON_CELLS, checkIconGrid, type IconGrid } from "../src/core/icon";
 export const ICON_SIZE = ICON_CELLS * 2;
 export const LIT = [0xf4, 0xf4, 0xf4, 0xff] as const;
 const MAX_PNG_BYTES = 1024 * 1024;
-export const ICON_APPS = ["answers", "around", "sky", "code", "hackos"] as const;
+export const ICON_APPS = ["answers", "around", "sky", "code", "hackos", "sight"] as const;
 
 /** The 24 x 24 RGBA pixels: each lit cell is an opaque #F4F4F4 block, the rest is transparent. A dim cell (`+`) is an error. */
 export function buildPixels(grid: IconGrid): Uint8Array {

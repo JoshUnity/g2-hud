@@ -1,0 +1,9 @@
+{
+  "id": "answers-g2",
+  "name": "Answers for G2",
+  "version": "0.1.0",
+  "minAppVersion": "1.5.7",
+  "description": "Lets Answers on Even Realities G2 glasses recall your notes and save each meeting into your vault. Notes are end-to-end encrypted.",
+  "author": "Joshhendriks",
+  "isDesktopOnly": false
+}

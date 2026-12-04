@@ -2,9 +2,9 @@ import { metresBetween } from "../../src/core/geo";
 import { MapSchema, type LocalMap, type Osint } from "../../src/core/protocol";
 import { log } from "../log";
 import { AircraftService, nearest, type Plane } from "./aircraft";
-import { itemsNear, type IncidentProvider, type Item } from "./incidents";
+import { itemsNear, type IncidentProvider, type Item } from "./incidentkit";
 import { textWidth } from "../../src/core/text";
-import { cutMap, streetNear, tileKey, titleWithStreet, type MapProvider, type Tile } from "./map";
+import { cutMap, streetNear, tileKey, titleWithStreet, type MapProvider, type Tile } from "./maptile";
 import { Pacer } from "./pacer";
 
 /**

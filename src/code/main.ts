@@ -40,6 +40,7 @@ import {
   canAllow,
   codeScreen,
   doubleTapAction,
+  doubleTapExits,
   menuLabel,
   seenAfterRender,
   tabStates,
@@ -685,7 +686,9 @@ function onEvent(event: EvenHubEvent): void {
       // A request on show whose text is not accepted yet is denied too: a deny is always safe.
       const pending = view?.state === "approval" && view.approval ? { tab: active, id: view.approval.id } : null;
       const action = doubleTapAction(live(cancelAllow()) ?? live(seen) ?? pending, active, view, restSince, Date.now());
-      if (action) server.send(action);
+      // Nothing to deny, stop or reset: the system exit dialog (the root page must offer it; mode 0 is not accepted).
+      if (doubleTapExits(view, action)) void bridge?.shutDownPageContainer(1);
+      else if (action) server.send(action);
       break;
     }
     case OsEventTypeList.SCROLL_TOP_EVENT:
@@ -723,6 +726,8 @@ function shutdown(): void {
 }
 
 async function start(): Promise<void> {
+  // The store build: the phone page is the set-up screen (keys, test, status).
+  if (import.meta.env.VITE_STORE === "1") void import("../store/setup/mount").then((m) => m.mountSetup("code"));
   const host = await waitForEvenAppBridge();
   // At once, so an exit during the intro or the page build is not lost. shutdown() is safe to call twice.
   stopExit = onExit(host, shutdown);

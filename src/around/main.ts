@@ -149,6 +149,8 @@ function onEvent(event: EvenHubEvent): void {
   if (type === OsEventTypeList.FOREGROUND_ENTER_EVENT) return locator?.rearm();
   // Foreground exit also fires when a menu opens and closes: it changes nothing.
   if (type === OsEventTypeList.ABNORMAL_EXIT_EVENT || type === OsEventTypeList.SYSTEM_EXIT_EVENT) return shutdown();
+  // Double tap: the system exit dialog (the root page must offer it; mode 0 is not accepted).
+  if (type === OsEventTypeList.DOUBLE_CLICK_EVENT) return void bridge?.shutDownPageContainer(1);
   if (type === OsEventTypeList.SCROLL_BOTTOM_EVENT) page++;
   else if (type === OsEventTypeList.SCROLL_TOP_EVENT) page = Math.max(0, page - 1);
   else if (type === OsEventTypeList.CLICK_EVENT) page = 0;
@@ -159,6 +161,8 @@ function onEvent(event: EvenHubEvent): void {
 }
 
 async function start(): Promise<void> {
+  // The store build: the phone page is the set-up screen (keys, test, status).
+  if (import.meta.env.VITE_STORE === "1") void import("../store/setup/mount").then((m) => m.mountSetup("around"));
   if (!scene) {
     server = connectServer(
       (message) => {

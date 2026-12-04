@@ -9,3 +9,4 @@ models
 context.md
 .vitest
 .cache
+.dryrun

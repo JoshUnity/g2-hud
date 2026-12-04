@@ -1,6 +1,6 @@
-# G2 apps: Answers, Around, Sky, Code and HackOS
+# G2 apps: Answers, Around, Sky, Code, HackOS and Sight
 
-Five Even Hub apps for the Even Realities G2, sharing one design language
+Six Even Hub apps for the Even Realities G2, sharing one design language
 ([DESIGN.md](DESIGN.md)) and one server on your Mac:
 
 | App | What | Open in dev |
@@ -10,8 +10,9 @@ Five Even Hub apps for the Even Realities G2, sharing one design language
 | **Sky** | The airspace your Pi's ADS-B receiver hears, in 3D, with each aircraft at its altitude and an instrument panel for the one you pick | `npm run sim:sky` / `npm run qr:sky` |
 | **Code** | Talk to Claude Code on your Mac, in tabs. A step rail, a timer and a 3D map of the files it touches. Approve risky steps with a tap | `npm run sim:code` / `npm run qr:code` |
 | **HackOS** | Talk to your own model (Qwen on a Runpod GPU): hold to talk on the glasses, or use the terminal page on the Mac. A wireframe core shows the machine | `npm run sim:hackos` / `npm run qr:hackos` |
+| **Sight** | A reflex sight on the lens: one reticle at the centre, in 8 shapes (dot, ring, holo, cross, chevron, tee, horseshoe, scope) and 3 light levels. Swipe for the shape, tap for the light, or pick on the phone. Needs no server and no key | `npm run sim:sight` / `npm run qr:sight` |
 
-All five apps share one pixel-perfect design (see [DESIGN.md](DESIGN.md)): a 24 px icon, a header with a hairline, a pixel clock, text measured in pixels, a launch intro and an opening that fits each app.
+All six apps share one pixel-perfect design (see [DESIGN.md](DESIGN.md)): a 24 px icon, a header with a hairline, a pixel clock, text measured in pixels, a launch intro and an opening that fits each app.
 
 This is a personal project. Each app needs the server on your own Mac, and it was
 checked in the simulator. Around and Sky work with no account at all: see Quick start.
@@ -78,7 +79,7 @@ Add `?demo=<scene>` to an app's URL to see a fixed scene without the server, a p
 
 | App | Scenes |
 |---|---|
-| Answers | `idle`, `speaking`, `thinking`, `answer`, `long`, `sources`, `paused`, `saved`, `error`, `recall`, `cue` |
+| Answers | `idle`, `speaking`, `thinking`, `answer`, `long`, `sources`, `paused`, `saved`, `error`, `recall`, `cue`, `profile` |
 | Around | `1` (live), `quiet`, `nolink`, `stale`, `nofix` |
 | Sky | `1` (live), `empty`, `nolink`, `stale`, `loops`, `nodata`, `nopos`, `nokey` |
 | Code | `idle`, `recording`, `transcribing`, `working`, `approval`, `approval-long`, `done`, `long`, `error`, `setup` |
@@ -328,6 +329,45 @@ The filters that drop contact details, fields and secrets from the extracts are
 best effort. Indented code blocks and `<pre>` blocks are not removed. Use fenced
 code blocks (``` or ~~~) for anything that must stay on the Mac. See Privacy.
 
+## Person lookup
+
+Say "look up Sarah Chen" and Answers searches the public web for that person. It works only for people your vault already knows: a person note, or a name in the `people` of a meeting note. The first lines of that note and the newest meeting go with the search as a hint, so the right person of that name is found. You can add a hint of your own: "look up Sarah Chen at Northwind". A name the vault does not have gives "Not in your vault". Vault recall must be on (`RECALL_FOLDERS`). Only your own voice starts a lookup, and only a line that starts with "look up". You can also type the line in the phone page.
+
+1. The status line shows "Looking up  ·  <name>". A lookup takes about half a minute.
+2. Claude searches the web, on your Anthropic key, with its web search and web fetch tools.
+3. The profile is saved in that person's note. A person with no note yet gets `<People folder>/<Name>.md`; the folder is the first entry of `RECALL_PEOPLE` (default `People`).
+4. The lens shows the person card for 10 s: the role, the birth date and age, and the signs. After that, vault recall knows the person like any other note.
+
+The note holds the role, the place, facts, career, education, public links, the sources and a confidence level. If a source gives a birth date, the note also gets an almanac: Western and Vedic signs, the Chinese year and BaZi pillars, numerology of the date and the name, gematria, other calendars and popular signs. A birth time is never known, so there is no rising sign and no houses, and a value that can change within the day says "birth time needed".
+
+Limits:
+
+- The web profile is one section of the note, between two markers. A new lookup replaces only that section. Your own text in the note stays.
+- If several people share the name and the hint does not settle it, the lens says "No clear match" and nothing is saved.
+- The search leaves out home addresses, private phone numbers and email addresses, family members, health and data-broker sites. It states only what a source says.
+- One lookup runs at a time. `LOOKUP=off` in `.env` turns the feature off.
+- Try the card without a server: `http://localhost:5173/apps/answers/?demo=profile`.
+
+A profile is other people's personal data. Keep it to people you meet or work with, check a fact before you rely on it, and follow the privacy law where you live.
+
+## Second brain
+
+These parts make the vault fill and link itself. Each one writes into a marked section of a note (`<!-- <id>:start -->` to `<!-- <id>:end -->`). A new run replaces only its own section, so your own text in a note stays.
+
+| Part | What it does | How to use it |
+|---|---|---|
+| Chat miner | Reads the AI chat logs in `Chats/` and writes one note per project and per person, with decisions, open items and links to the chats | `npm run mine -- --estimate` shows the size and a rough cost. `npm run mine -- --limit 20 --out .dryrun` is a trial run outside the vault. `npm run mine` writes to the vault |
+| People import | Makes person notes from a vCard export of Contacts or LinkedIn's `Connections.csv`, and adds Instagram handles from your data download to notes that exist | `npm run import:people -- contacts <file.vcf>`, `linkedin <Connections.csv>`, `instagram <following.json>`. Add `--dry` to see what it would do. Phone numbers, email and street addresses are never imported |
+| Voice capture | Say "note to self …", "take a note …" or "new idea …". The line goes to `Daily/<date>.md` | In Answers, with your own voice or typed in the phone page |
+| Commitments ledger | When a meeting is saved, each action item is filed on the note of the person it is with. A person with a full name and no note gets one | Automatic |
+| Decision log | Each decision of a saved meeting is filed on the note of a project the meeting names, if `Projects/<name>.md` exists | Automatic |
+| Nightly digest | Writes "What happened", "Open", "Tomorrow", stale promises and contradictions into the daily note, and a timeline of meetings on each person note | `npm run digest`. `scripts/dev.g2hud.digest.plist.example` runs it each evening with launchd |
+| Topic card | A project or topic with a note, named in a conversation, shows a card like a person does | Automatic with vault recall |
+| Vault answers in HackOS | HackOS gets the same note extracts as Answers, so "what did we decide about pricing?" is answered from your notes | Automatic with vault recall. `HACKOS_VAULT=off` turns it off. The extracts go to your own model server |
+| Calendar briefs | Ten minutes before a meeting the status line says so, and the card of the first attendee your vault knows shows. The first time you open Answers each day, one line gives today's meetings | Set `CALENDAR_ICS_URL` to the private iCal address of your calendar (https only) |
+
+To let recall read the new notes, set `RECALL_FOLDERS=People,Projects,Meetings,Daily` and `HUD_USER_NAME` in `.env`. Keep `Chats` out of that list: the raw chat logs are noisy, and only the mined notes should reach the lens.
+
 ## Meeting notes in Obsidian
 
 Set `OBSIDIAN_VAULT` in `.env`. Notes go to `<vault>/Meetings`:
@@ -400,6 +440,19 @@ Mac's LAN address changes, change `HUD_ORIGIN` and pack again.
   The default is `claude-opus-5-5` at `low` effort.
 - `LOG_LEVEL=debug` logs how long each transcription takes.
 
+## Even Hub store build
+
+The store build runs with no server. Each app calls third-party services directly, with keys you type on the phone.
+
+- `npm run pack` makes the sideload build for your own computer.
+- `npm run pack:store` makes one store `.ehpk` per app in `dist/store/`. It needs `STORE_ID_PREFIX` in `.env`.
+
+Read these three documents before you publish:
+
+- [docs/STORE.md](docs/STORE.md): how to publish, and the review checklist.
+- [docs/PRIVACY.md](docs/PRIVACY.md): a privacy policy template for the store listing.
+- [docs/USER-SETUP.md](docs/USER-SETUP.md): the guide for your users, with the keys they need.
+
 ## Privacy
 
 Audio goes from your phone to your Mac and is transcribed there. Transcript
@@ -407,7 +460,9 @@ lines, `context.md` and recent meeting summaries go to Anthropic. Meeting notes
 are plain files in your vault; if you sync the vault, they sync too. Tell people when you record a
 conversation where the law or politeness requires it.
 
-With vault recall on (`RECALL_FOLDERS`), the server reads the first 64 KB of each Markdown note in those folders, on your Mac, and keeps short extracts in memory. When a line of the conversation names a person or topic that has a note, extracts about at most 3 of them (at most 6 notes and 1,600 characters) go to Anthropic with the request: the start of the note, one matching paragraph, one meeting's summary, decisions and open tasks, and open tasks from listed daily notes that name them. A request goes out for every sentence of three or more words from someone else, and for every typed question, because Claude decides whether it is a question. The extracts go with it: for a person, until the conversation ends or 60 minutes after the last mention; for a topic, while its name is in the last 16 lines. A note shorter than these limits can be sent whole. Lines that look like fields (`Email: …`, `phone:: …`), email addresses, phone numbers and lines like `password: …` are left out, but this filter is best effort. Hidden folders such as `.obsidian`, symlinks, `RECALL_EXCLUDE` folders and folders you did not list are never read. Notes with `recall: false` are never sent, and their names never match. A person whose note is in an excluded folder can still be recalled through a listed meeting note that names them: to keep someone out, put `recall: false` on their note in a listed folder, or on the meeting note. `RECALL_FOLDERS` and `RECALL_EXCLUDE` control only these extracts. The summaries of your 8 most recent meetings still go with every request, as before, except meeting notes marked `recall: false`. The recall cue is made on your Mac and goes to your phone and glasses like answers do; the phone page shows only the name. The note titles in the vault graph (at most 80, with the links between them) and the titles of the notes quoted for an answer also go to your phone and glasses, and they never go to Anthropic as a list. A title (in the graph or shown with an answer) that contains the name of a `recall: false` note is left out. Nothing from your own note is ever sent or shown. Each meeting note of a spoken conversation lists the vault notes that were quoted. The server never writes outside `Meetings`.
+With vault recall on (`RECALL_FOLDERS`), the server reads the first 64 KB of each Markdown note in those folders, on your Mac, and keeps short extracts in memory. When a line of the conversation names a person or topic that has a note, extracts about at most 3 of them (at most 6 notes and 1,600 characters) go to Anthropic with the request: the start of the note, one matching paragraph, one meeting's summary, decisions and open tasks, and open tasks from listed daily notes that name them. A request goes out for every sentence of three or more words from someone else, and for every typed question, because Claude decides whether it is a question. The extracts go with it: for a person, until the conversation ends or 60 minutes after the last mention; for a topic, while its name is in the last 16 lines. A note shorter than these limits can be sent whole. Lines that look like fields (`Email: …`, `phone:: …`), email addresses, phone numbers and lines like `password: …` are left out, but this filter is best effort. Hidden folders such as `.obsidian`, symlinks, `RECALL_EXCLUDE` folders and folders you did not list are never read. Notes with `recall: false` are never sent, and their names never match. A person whose note is in an excluded folder can still be recalled through a listed meeting note that names them: to keep someone out, put `recall: false` on their note in a listed folder, or on the meeting note. `RECALL_FOLDERS` and `RECALL_EXCLUDE` control only these extracts. The summaries of your 8 most recent meetings still go with every request, as before, except meeting notes marked `recall: false`. The recall cue is made on your Mac and goes to your phone and glasses like answers do; the phone page shows only the name. The note titles in the vault graph (at most 80, with the links between them) and the titles of the notes quoted for an answer also go to your phone and glasses, and they never go to Anthropic as a list. A title (in the graph or shown with an answer) that contains the name of a `recall: false` note is left out. Nothing from your own note is ever sent or shown. Each meeting note of a spoken conversation lists the vault notes that were quoted. The server writes only to `Meetings`, the people folder, `Daily` (captured lines) and, for decisions, to project notes that exist. The mine, import and digest scripts write person, project and daily notes when you run them.
+
+A person lookup sends to Anthropic the person's name, your hint, the first lines of their note and the title of your newest meeting with them. Claude's web tools then search and read public pages. The profile comes back to your Mac, is saved in your vault, and its card goes to your phone and glasses. A note with `recall: false` is never looked up.
 
 With the open-data feed (no `LOOPS_SSH`), your position goes from the phone to your own server. The server then sends coordinates to two kinds of public server, and to nothing else:
 
@@ -424,11 +479,12 @@ HackOS sends the text of your messages to your own model server.
 | Script | What |
 |---|---|
 | `npm run dev` | Whisper, the server and the web page together (`dev:stt`, `dev:server`, `dev:web` alone) |
-| `npm run sim`, `sim:around`, `sim:sky`, `sim:code`, `sim:hackos` | The simulator, with the pairing key |
-| `npm run qr`, `qr:around`, `qr:sky`, `qr:code`, `qr:hackos` | A QR code for the phone, with the pairing key |
+| `npm run sim`, `sim:around`, `sim:sky`, `sim:code`, `sim:hackos`, `sim:sight` | The simulator, with the pairing key (Sight needs none) |
+| `npm run qr`, `qr:around`, `qr:sky`, `qr:code`, `qr:hackos`, `qr:sight` | A QR code for the phone, with the pairing key (Sight needs none) |
 | `npm run url:hackos` | The HackOS page for the Mac browser |
 | `npm run setup:stt` | Install whisper.cpp and the model |
-| `npm run build`, `npm run pack` | Build the five apps; pack them as `.ehpk` |
+| `npm run build`, `npm run pack` | Build the six apps; pack the five server apps as `.ehpk` |
+| `npm run pack:sight` | Build and pack `sight.ehpk`. It has no network permission, so it needs no `HUD_ORIGIN` |
 | `npm run icons` | Build `apps/<app>/icon.png` from the 12 x 12 grids and check the portal rules |
 | `npm run frames -- <app> <out.png>` | A contact sheet of one app's launch intro |
 | `npm run shots` | Remake the screenshots in `docs/` (needs `npm run dev:web` running) |
@@ -442,7 +498,7 @@ All variables are optional except `HUD_TOKEN`. See `.env.example`:
 `CLAUDE_EFFORT`, `WHISPER_URL`, `PORT`, `LOG_LEVEL`, `LOOPS_SSH`, `OPEN_FEED`, `HUD_LAT`, `HUD_LON`, `AIRCRAFT_SOURCE`, `OPENSKY_CLIENT_ID`, `OPENSKY_CLIENT_SECRET`, `OVERPASS_URL`, `CODE_DIRS`,
 `CODE_MODEL`, `CODE_BUDGET_USD`, `HACKOS_URL`, `HACKOS_MODEL`,
 `HACKOS_REASONING`, `HACKOS_API_KEY`, `HACKOS_KEYCHAIN_ITEM`, `HUD_ORIGIN` (only for
-`npm run pack`), and the four `RECALL_*` variables.
+`npm run pack`), `LOOKUP`, `CALENDAR_ICS_URL`, `HACKOS_VAULT`, `STALE_DAYS`, and the four `RECALL_*` variables.
 
 ## Credits
 

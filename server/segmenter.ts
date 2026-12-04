@@ -4,7 +4,8 @@ import type { Speaker } from "../src/core/protocol";
 export const SAMPLE_RATE = 16_000;
 export const BYTES_PER_MS = (SAMPLE_RATE * 2) / 1000;
 
-export type Segment = { pcm: Buffer; speakers: Speaker[]; durationMs: number };
+/** Plain `Uint8Array`s, not `Buffer`s: this module also runs in the store build's page, which has no `Buffer`. */
+export type Segment = { pcm: Uint8Array; speakers: Speaker[]; durationMs: number };
 
 export type SegmenterOptions = {
   /** Silence that ends an utterance. */
@@ -27,13 +28,24 @@ const DEFAULTS: SegmenterOptions = {
   minThreshold: 400,
 };
 
+function concat(parts: Uint8Array[]): Uint8Array {
+  const out = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0));
+  let at = 0;
+  for (const part of parts) {
+    out.set(part, at);
+    at += part.length;
+  }
+  return out;
+}
+
 /** Root mean square of 16-bit little-endian samples. */
-export function rms(pcm: Buffer): number {
+export function rms(pcm: Uint8Array): number {
   const samples = Math.floor(pcm.length / 2);
   if (samples === 0) return 0;
+  const view = new DataView(pcm.buffer, pcm.byteOffset, pcm.byteLength);
   let sum = 0;
   for (let i = 0; i < samples; i++) {
-    const s = pcm.readInt16LE(i * 2);
+    const s = view.getInt16(i * 2, true);
     sum += s * s;
   }
   return Math.sqrt(sum / samples);
@@ -51,7 +63,7 @@ export function dominantSpeaker(speakers: Speaker[]): Speaker {
   return self > other ? "self" : "other";
 }
 
-type Frame = { pcm: Buffer; speaker: Speaker; ms: number };
+type Frame = { pcm: Uint8Array; speaker: Speaker; ms: number };
 
 /**
  * Cuts a live audio stream into utterances with a simple energy detector:
@@ -75,7 +87,7 @@ export class Segmenter {
     this.options = { ...DEFAULTS, ...options };
   }
 
-  push(pcm: Buffer, speaker: Speaker): void {
+  push(pcm: Uint8Array, speaker: Speaker): void {
     const frame: Frame = { pcm, speaker, ms: pcm.length / BYTES_PER_MS };
     const level = rms(pcm);
     // Start low, so speech in the very first frames is not taken for background noise.
@@ -137,7 +149,7 @@ export class Segmenter {
     this.silenceMs = 0;
     if (speechMs < this.options.minSpeechMs) return;
     this.onSegment({
-      pcm: Buffer.concat(frames.map((f) => f.pcm)),
+      pcm: concat(frames.map((f) => f.pcm)),
       speakers: frames.map((f) => f.speaker),
       durationMs: frames.reduce((sum, f) => sum + f.ms, 0),
     });

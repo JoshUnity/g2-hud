@@ -1,0 +1,83 @@
+import { STORE, clockText, createLensApp } from "../phosphor";
+import { demoSource } from "./demo";
+import { ICON, ORDER } from "./icon";
+import { OPEN_MS, TEXT_SLOTS, fps, render, texts, type Model, type Reading } from "./view";
+
+/** {{Title}}: a Phosphor app. The shell (createLensApp) does the plumbing; view.ts holds the picture. */
+
+const search = typeof location === "undefined" ? "" : location.search;
+const demo = demoSource(search);
+const FIRST_RUN = "Open {{Title}} on your phone to finish set-up.";
+
+/** `?load=off` skips the opening, `?load=<0..1>` freezes it at that progress. */
+const loadParam = new URLSearchParams(search).get("load");
+const loadOff = loadParam === "off";
+const loadFrozen = loadParam !== null && !loadOff && Number.isFinite(Number(loadParam)) ? Math.min(1, Math.max(0, Number(loadParam))) : null;
+
+let reading: Reading | null = null;
+// The store build has no server for a new app yet: the phone page finishes the set-up.
+let notice: string | null = STORE && !demo ? FIRST_RUN : null;
+let openAt: number | null = null;
+let feed: ReturnType<typeof setInterval> | null = null;
+
+function opening(): number {
+  if (loadOff || notice) return 1;
+  if (loadFrozen !== null) return loadFrozen;
+  return openAt === null ? 1 : Math.min(1, (performance.now() - openAt) / OPEN_MS);
+}
+
+const model = (): Model => ({ clock: clockText(new Date()), reading, notice, open: opening() });
+
+/** The one live path: the server and the demo both come in here. */
+function take(next: Reading): void {
+  reading = next;
+  app.refresh();
+}
+
+const app = createLensApp({
+  name: "{{Title}}",
+  icon: ICON,
+  order: ORDER,
+  slots: TEXT_SLOTS,
+  capture: "body",
+  texts: () => texts(model()),
+  // Frozen at a load progress, the picture must not move with the clock.
+  render: (canvas, t) => render(canvas, model(), loadFrozen === null ? t : 0),
+  fps: () => fps(model(), loadFrozen !== null),
+  // A double tap with no handler opens the system exit dialog. Return "handled" from a handler that undid something.
+  gestures: {},
+  server:
+    demo || STORE
+      ? undefined
+      : {
+          app: "{{name}}",
+          onMessage: (message) => {
+            if (message.type === "status") take({ text: message.text });
+            else if (message.type === "error") {
+              notice = message.message;
+              app.refresh();
+            }
+          },
+          onConnected: (connected) => {
+            if (connected && notice) {
+              notice = null;
+              app.refresh();
+            }
+          },
+        },
+  onStop: () => {
+    if (feed) clearInterval(feed);
+    feed = null;
+  },
+});
+
+void app.ready.then((live) => {
+  if (!live) return;
+  // The opening starts when the live picture first shows.
+  openAt = performance.now();
+  app.refresh();
+  if (!demo) return;
+  const began = performance.now();
+  take(demo(0));
+  feed = setInterval(() => take(demo(performance.now() - began)), 1000);
+});

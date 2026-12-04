@@ -138,6 +138,46 @@ export const HackViewSchema = z.object({
 });
 export type HackView = z.infer<typeof HackViewSchema>;
 
+/**
+ * Answers recall: everything the vault connects to one person, for the explore view. Made from notes recall may
+ * already quote; ids are opaque (no path or name in them). `recall_open` with an id asks for `recall_detail`.
+ */
+export const RecallGraphSchema = z.object({
+  /** The person's own node: `recall_open` with it gives the person's own note. */
+  id: z.string().min(1).max(24),
+  /** The person's own facts. */
+  facts: z.array(z.string().min(1).max(80)).max(6),
+  /** Strongest and newest first. */
+  connections: z
+    .array(
+      z.object({
+        id: z.string().min(1).max(24),
+        kind: z.enum(["person", "meeting", "project", "daily", "chat", "note"]),
+        title: z.string().min(1).max(40),
+        /** When it happened, ms since 1970, and the same as a short date ("3 Aug", "3 Aug 2025"). */
+        date: z.number().int().optional(),
+        when: z.string().min(1).max(12).optional(),
+        /** Links, mentions and co-mentions counted together. */
+        strength: z.number().int().min(1).max(999),
+        /** The strength as a share of this graph, 0 to 1 (the strongest is 1): where the lens puts the link. */
+        weight: z.number().min(0).max(1).optional(),
+        /** What that note says about the person. */
+        about: z.array(z.string().min(1).max(80)).max(3),
+      }),
+    )
+    .max(24),
+  /** How many connections the person has in all (the list holds the first 24). */
+  total: z.number().int().min(0),
+  /** How many connections of each kind the person has in all (the explore card's ALL LINKS). Absent: counted from the list. */
+  counts: z
+    .object({ person: z.number().int().min(0), meeting: z.number().int().min(0), project: z.number().int().min(0), daily: z.number().int().min(0), chat: z.number().int().min(0), note: z.number().int().min(0) })
+    .partial()
+    .optional(),
+  /** Pairs of connections in the list that link each other, by id (the explore view's cross links), in drawing order. */
+  links: z.array(z.tuple([z.string().min(1).max(24), z.string().min(1).max(24)])).max(48).optional(),
+});
+export type RecallGraph = z.infer<typeof RecallGraphSchema>;
+
 export const ServerMessageSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("code"), data: CodeHubSchema }),
   z.object({ type: z.literal("hack"), data: HackViewSchema }),
@@ -169,8 +209,28 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
         seen: z.string().max(12).optional(),
         last: z.string().max(60).optional(),
         open: z.string().max(60).optional(),
+        /** Other micro caps for the card (a web profile: "WEB", "BORN", "SIGNS"; a topic: title "TOPIC"). Absent: "PERSON", "SEEN", "LAST MEETING", "OPEN". */
+        labels: z.object({ title: z.string().max(14).optional(), seen: z.string().max(14).optional(), last: z.string().max(14).optional(), open: z.string().max(14).optional() }).optional(),
       })
       .optional(),
+    /** The person's graph, for the explore view. Absent for a topic, a web profile, or a vault without it. */
+    graph: RecallGraphSchema.optional(),
+  }),
+  /** Answers recall: more of one connection of a person's graph, the answer to `recall_open`. No lines: nothing more, or not found. */
+  z.object({
+    type: z.literal("recall_detail"),
+    name: z.string().min(1).max(60),
+    id: z.string().min(1).max(24),
+    title: z.string().min(1).max(40).optional(),
+    /** Whole sentences or bullets, at most 240 characters each: the lens wraps them. */
+    lines: z.array(z.string().max(240)).max(24),
+  }),
+  /** Answers person lookup: the wearer said "look up <name>". `message`: why there is no profile (none, failed). */
+  z.object({
+    type: z.literal("lookup"),
+    state: z.enum(["searching", "done", "none", "failed"]),
+    name: z.string().min(1).max(60),
+    message: z.string().max(200).optional(),
   }),
   /** The Answers vault as a graph. Titles only, from notes the server may already quote. */
   z.object({
@@ -216,5 +276,7 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("position"), lat: z.number().min(-90).max(90), lon: z.number().min(-180).max(180), accuracy: z.number().nonnegative().optional() }),
   /** Answers vault recall: the cue for this name was on the lens for 3 s. */
   z.object({ type: z.literal("recall_shown"), name: z.string().min(1).max(60) }),
+  /** Answers recall: the explore view opened one connection (`id` from the cue's graph) of the person `name`. */
+  z.object({ type: z.literal("recall_open"), name: z.string().min(1).max(60), id: z.string().min(1).max(24) }),
 ]);
 export type ClientMessage = z.infer<typeof ClientMessageSchema>;

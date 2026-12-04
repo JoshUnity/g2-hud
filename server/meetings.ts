@@ -3,7 +3,6 @@ import { appendFile, mkdir, readFile, readdir, rm, writeFile } from "node:fs/pro
 import { join } from "node:path";
 import { log } from "./log";
 import {
-  digestBody,
   fileStamp,
   renderDraftHeader,
   renderLine,
@@ -13,11 +12,8 @@ import {
   type NoteAnswer,
   type NoteLine,
 } from "./notes";
-import { parseFrontmatter, recallOff } from "./vault";
+import { DRAFT_MARK, collectDigests } from "./meetingnotes";
 
-const DRAFT_MARK = "(recording)";
-/** File names of finished notes: "2026-11-23 14-05 <title>.md". */
-const NOTE_NAME = /^\d{4}-\d{2}-\d{2} \d{2}-\d{2} .+\.md$/;
 /** Draft paths taken by a recorder in this process, so two recordings never share one draft file. */
 const claimed = new Set<string>();
 
@@ -135,11 +131,6 @@ export class MeetingRecorder {
   }
 }
 
-/** True for a note this app wrote. Tolerant of Obsidian rewriting the YAML (quotes removed). */
-function isOwnNote(front: string): boolean {
-  return /^source:\s*["']?Even G2["']?\s*$/m.test(front);
-}
-
 /**
  * Digests of the most recent finished notes, newest first, for recall.
  * Only notes this app wrote count; other notes in the folder are never read into a prompt.
@@ -155,27 +146,7 @@ export async function recentMeetings(folder: string, limit = 8, maxChars = 12_00
   } catch {
     return "";
   }
-  const finished = names.filter((name) => NOTE_NAME.test(name) && !name.includes(DRAFT_MARK)).sort().reverse();
-  const parts: string[] = [];
-  let used = 0;
-  let own = 0;
-  for (const name of finished) {
-    if (own >= limit) break;
-    let markdown: string;
-    try {
-      markdown = await readFile(join(folder, name), "utf8");
-    } catch (error) {
-      log.warn("could not read meeting note; skipped for recall", { name, error: String(error) });
-      continue;
-    }
-    const { front, body, closed } = parseFrontmatter(markdown);
-    if (!closed || !isOwnNote(front) || recallOff(front)) continue;
-    own++;
-    const text = `### ${name.replace(/\.md$/, "")}\n${digestBody(body)}`;
-    // One large note does not push out the older ones.
-    if (used + text.length > maxChars) continue;
-    parts.push(text);
-    used += text.length;
-  }
-  return parts.join("\n\n");
+  return collectDigests(names, (name) => readFile(join(folder, name), "utf8"), limit, maxChars, (name, error) =>
+    log.warn("could not read meeting note; skipped for recall", { name, error: String(error) }),
+  );
 }

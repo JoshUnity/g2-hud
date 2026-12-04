@@ -65,7 +65,13 @@ export async function readText(res: Response, maxBytes: number): Promise<string>
     }
     chunks.push(value);
   }
-  return Buffer.concat(chunks).toString("utf8");
+  const all = new Uint8Array(size);
+  let at = 0;
+  for (const chunk of chunks) {
+    all.set(chunk, at);
+    at += chunk.length;
+  }
+  return new TextDecoder().decode(all);
 }
 
 export async function getJson(fetchFn: Fetch, url: string, options: Options = {}): Promise<unknown> {
