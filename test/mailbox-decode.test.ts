@@ -4,7 +4,7 @@ import { MAILBOX_VERSION, MailboxError, NoteSchema, deriveKeys, newCode, open, t
 /** A blob sealed with the right code whose content is not what `seal` writes: it must be a MailboxError, not a crash. */
 
 /** Encrypts `content` exactly as `seal` does, but without gzip or JSON. */
-async function sealRaw(keys: MailboxKeys, content: Uint8Array): Promise<Uint8Array> {
+async function sealRaw(keys: MailboxKeys, content: Uint8Array<ArrayBuffer>): Promise<Uint8Array> {
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const aad = new TextEncoder().encode(`${keys.room}|note`);
   const cipher = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: aad }, keys.key, content));
@@ -15,7 +15,7 @@ async function sealRaw(keys: MailboxKeys, content: Uint8Array): Promise<Uint8Arr
   return out;
 }
 
-async function gzip(text: string): Promise<Uint8Array> {
+async function gzip(text: string): Promise<Uint8Array<ArrayBuffer>> {
   const stream = new Blob([text]).stream().pipeThrough(new CompressionStream("gzip"));
   return new Uint8Array(await new Response(stream).arrayBuffer());
 }
