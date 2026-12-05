@@ -4,6 +4,7 @@ import type { BirthDate } from "./almanac";
 import { ageOf, birthOf, type Profile } from "./lookup";
 import { safeFileName } from "./notes";
 import { mergeSection as mergeMarked } from "./notesection";
+import { serialized } from "./writequeue";
 
 /**
  * The note of a looked-up person in the vault. The web profile is one section between two markers.
@@ -106,15 +107,18 @@ export const personNotePath = (folder: string, name: string): string => join(fol
 /** Writes the profile into the note at `path` (made when it is not there) and returns the path. Refuses a path that is not a plain file. */
 export async function savePersonNote(path: string, profile: Profile, almanac: string, now: Date): Promise<string> {
   const section = renderSection(profile, almanac, now);
-  await mkdir(dirname(path), { recursive: true });
-  let existing: string | null = null;
-  try {
-    const st = await lstat(path);
-    if (!st.isFile()) throw new Error("The person note is not a plain file.");
-    existing = await readFile(path, "utf8");
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-  }
-  await writeFile(path, existing === null ? renderNewNote(profile, section, now) : mergeSection(existing, section));
+  // In the file's write queue: the meeting ledger writes to the same person notes (ledger.ts).
+  await serialized(path, async () => {
+    await mkdir(dirname(path), { recursive: true });
+    let existing: string | null = null;
+    try {
+      const st = await lstat(path);
+      if (!st.isFile()) throw new Error("The person note is not a plain file.");
+      existing = await readFile(path, "utf8");
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    }
+    await writeFile(path, existing === null ? renderNewNote(profile, section, now) : mergeSection(existing, section));
+  });
   return path;
 }

@@ -3,6 +3,7 @@ import { basename, dirname, join } from "node:path";
 import { safeFileName, type MeetingSummary } from "./notes";
 import { mergeSection, oneLine, readSection, wrapSection } from "./notesection";
 import { fold } from "./recall";
+import { serialized } from "./writequeue";
 
 /**
  * What the vault keeps by itself:
@@ -39,18 +40,23 @@ async function readNote(path: string): Promise<string | null> {
   }
 }
 
-/** Adds lines to a note's section (made when missing), skipping lines the section already has. Returns the lines added. */
-async function appendToSection(path: string, id: string, heading: string, lines: string[], fresh: () => string): Promise<number> {
-  const existing = await readNote(path);
-  const note = existing ?? fresh();
-  const body = readSection(note, id);
-  const have = new Set((body ?? "").split("\n").map((line) => line.trim()));
-  const added = lines.filter((line) => !have.has(line.trim()));
-  if (added.length === 0 && existing !== null) return 0;
-  const next = [body ?? `## ${heading}\n`, ...added].join("\n");
-  await mkdir(dirname(path), { recursive: true });
-  await writeFile(path, mergeSection(note, id, wrapSection(id, next)));
-  return added.length;
+/**
+ * Adds lines to a note's section (made when missing), skipping lines the section already has. Returns the lines added.
+ * The read-merge-write runs in the file's write queue, so a concurrent write to the same note cannot be lost.
+ */
+function appendToSection(path: string, id: string, heading: string, lines: string[], fresh: () => string): Promise<number> {
+  return serialized(path, async () => {
+    const existing = await readNote(path);
+    const note = existing ?? fresh();
+    const body = readSection(note, id);
+    const have = new Set((body ?? "").split("\n").map((line) => line.trim()));
+    const added = lines.filter((line) => !have.has(line.trim()));
+    if (added.length === 0 && existing !== null) return 0;
+    const next = [body ?? `## ${heading}\n`, ...added].join("\n");
+    await mkdir(dirname(path), { recursive: true });
+    await writeFile(path, mergeSection(note, id, wrapSection(id, next)));
+    return added.length;
+  });
 }
 
 /** The daily note of a day: `<vault>/Daily/YYYY-MM-DD.md`. */

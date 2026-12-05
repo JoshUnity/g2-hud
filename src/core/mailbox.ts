@@ -17,6 +17,7 @@ import { z } from "zod";
  * | `GET /v1/rooms/{room}/inbox` | | 200 `{"items":[{"id","size","at"}]}`, oldest first |
  * | `GET /v1/rooms/{room}/inbox/{id}` | | 200 sealed note, or 404 |
  * | `DELETE /v1/rooms/{room}/inbox/{id}` | | 204 |
+ * | `DELETE /v1/rooms/{room}` | | 204: index, inbox and claim are gone |
  * The first call to a room claims it: the relay keeps a hash of `auth`, and a later call with another `auth` gets 403.
  */
 
@@ -154,7 +155,13 @@ export async function open<T>(keys: MailboxKeys, kind: Kind, blob: Uint8Array, s
   } catch {
     throw new MailboxError("The mailbox data does not open with this code.");
   }
-  const json: unknown = JSON.parse(new TextDecoder().decode(await pipe(clear, new DecompressionStream("gzip"))));
+  // A blob that decrypts but is not gzip or not JSON (a newer or broken writer) is unreadable data, not a crash.
+  let json: unknown;
+  try {
+    json = JSON.parse(new TextDecoder().decode(await pipe(clear, new DecompressionStream("gzip"))));
+  } catch {
+    throw new MailboxError("The mailbox holds data this version cannot read.");
+  }
   const parsed = schema.safeParse(json);
   if (!parsed.success) throw new MailboxError("The mailbox holds data this version cannot read.");
   return parsed.data;
@@ -172,6 +179,8 @@ export type Mailbox = {
   /** The note, or null when it is gone. */
   getNote(id: string): Promise<MailboxNote | null>;
   deleteNote(id: string): Promise<void>;
+  /** Deletes the whole room: index, inbox and claim. Done when the room is gone already. */
+  deleteRoom(): Promise<void>;
 };
 
 /** A small HTTP shape both `fetch` and Obsidian's `requestUrl` can fill. */
@@ -226,6 +235,10 @@ export function mailbox(origin: string, keys: MailboxKeys, http: MailboxHttp): M
     },
     async deleteNote(id) {
       await call("DELETE", `/inbox/${encodeURIComponent(id)}`);
+    },
+    async deleteRoom() {
+      // `call` returns a 404 as is: a room that is gone already counts as deleted.
+      await call("DELETE", "");
     },
   };
 }
