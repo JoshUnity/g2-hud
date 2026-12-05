@@ -110,6 +110,39 @@ describe("mailbox relay, through the real client", () => {
     expect(await box.getNote(ids[1]!)).toBeNull();
     expect((await box.listInbox()).map((item) => item.id)).toEqual([ids[0], ids[2], ids[3], ids[4]]);
   });
+
+  it("deleteRoom wipes the index, the inbox and the claim", async () => {
+    const relay = memoryRelay();
+    const keys = await deriveKeys(newCode());
+    const box = mailbox(ORIGIN, keys, inProcess(relay.handle));
+    await box.putIndex(index());
+    await box.postNote(note("a.md"));
+    await box.deleteRoom();
+    const other = mailbox(ORIGIN, { ...(await deriveKeys(newCode())), room: keys.room }, inProcess(relay.handle));
+    expect(await other.getIndex()).toBeNull();
+    expect(await other.listInbox()).toEqual([]);
+  });
+
+  it("deleteRoom sends DELETE /v1/rooms/{room} with the bearer, and counts a 404 as done", async () => {
+    const keys = await deriveKeys(newCode());
+    const seen: Parameters<MailboxHttp>[0][] = [];
+    const http: MailboxHttp = async (request) => {
+      seen.push(request);
+      return { status: 404, body: new Uint8Array() };
+    };
+    await mailbox(ORIGIN, keys, http).deleteRoom();
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).toMatchObject({ method: "DELETE", url: `${ORIGIN}/v1/rooms/${keys.room}`, headers: { Authorization: `Bearer ${keys.auth}` } });
+  });
+
+  it("deleteRoom throws a MailboxError on another error", async () => {
+    const keys = await deriveKeys(newCode());
+    const answer =
+      (status: number): MailboxHttp =>
+      async () => ({ status, body: new Uint8Array() });
+    await expect(mailbox(ORIGIN, keys, answer(500)).deleteRoom()).rejects.toMatchObject({ name: "MailboxError", status: 500 });
+    await expect(mailbox(ORIGIN, keys, answer(403)).deleteRoom()).rejects.toBeInstanceOf(MailboxError);
+  });
 });
 
 describe("mailbox relay limits", () => {

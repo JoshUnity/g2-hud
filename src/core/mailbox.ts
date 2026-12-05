@@ -17,6 +17,7 @@ import { z } from "zod";
  * | `GET /v1/rooms/{room}/inbox` | | 200 `{"items":[{"id","size","at"}]}`, oldest first |
  * | `GET /v1/rooms/{room}/inbox/{id}` | | 200 sealed note, or 404 |
  * | `DELETE /v1/rooms/{room}/inbox/{id}` | | 204 |
+ * | `DELETE /v1/rooms/{room}` | | 204: index, inbox and claim are gone |
  * The first call to a room claims it: the relay keeps a hash of `auth`, and a later call with another `auth` gets 403.
  */
 
@@ -178,6 +179,8 @@ export type Mailbox = {
   /** The note, or null when it is gone. */
   getNote(id: string): Promise<MailboxNote | null>;
   deleteNote(id: string): Promise<void>;
+  /** Deletes the whole room: index, inbox and claim. Done when the room is gone already. */
+  deleteRoom(): Promise<void>;
 };
 
 /** A small HTTP shape both `fetch` and Obsidian's `requestUrl` can fill. */
@@ -232,6 +235,10 @@ export function mailbox(origin: string, keys: MailboxKeys, http: MailboxHttp): M
     },
     async deleteNote(id) {
       await call("DELETE", `/inbox/${encodeURIComponent(id)}`);
+    },
+    async deleteRoom() {
+      // `call` returns a 404 as is: a room that is gone already counts as deleted.
+      await call("DELETE", "");
     },
   };
 }

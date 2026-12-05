@@ -181,6 +181,7 @@ function fakeBox(notes: MailboxNote[]) {
       inbox.delete(id);
       state.deleted.push(id);
     },
+    deleteRoom: async () => undefined,
   };
   return { box, inbox, state };
 }
@@ -318,7 +319,9 @@ function engine(vault: Vault, http: MailboxHttp, data: PluginData = loadData({ f
     changed: () => undefined,
     log: quiet,
   });
-  return { syncer, data, saved };
+  /** The plugin data as last saved to disk. */
+  const lastSaved = (): unknown => JSON.parse(saved[saved.length - 1]!);
+  return { syncer, data, saved, lastSaved };
 }
 
 describe("sync engine", () => {
@@ -407,23 +410,100 @@ describe("sync engine", () => {
     expect(lists()).toBe(2);
   });
 
-  it("makes a new code: the old mailbox is emptied and the new one gets the index", async () => {
+  it("makes a new code: the old room is deleted and the new one gets the index", async () => {
     const relay = fakeRelay();
     const vault = await vaultWith({ "People/Ann.md": "Ann" });
     const { syncer, data } = engine(vault, relay.http);
     await syncer.upload();
     const oldCode = data.code;
+    const oldRoom = (await deriveKeys(oldCode)).room;
     await mailbox(ORIGIN, await deriveKeys(oldCode), relay.http).postNote(note("Meetings/Late.md", "late"));
     const next = newCode();
     await syncer.replaceCode(next);
     expect(data.code).toBe(next);
-    const oldPhone = mailbox(ORIGIN, await deriveKeys(oldCode), relay.http);
-    expect((await oldPhone.getIndex())!.notes).toEqual([]);
+    // The old room, index and inbox, is gone from the relay.
+    expect(relay.rooms.has(oldRoom)).toBe(false);
+    expect(relay.calls).toContainEqual({ method: "DELETE", path: `/v1/rooms/${oldRoom}` });
     const newPhone = mailbox(ORIGIN, await deriveKeys(next), relay.http);
     expect((await newPhone.getIndex())!.notes.map((n) => n.path)).toEqual(["Meetings/Late.md", "People/Ann.md"]);
     expect(data.status.uploadAt).not.toBeNull();
     // The note sent to the old code was saved before the switch.
     expect(vault.text("Meetings/Late.md")).toBe("late");
+    const oldPhone = mailbox(ORIGIN, await deriveKeys(oldCode), relay.http);
+    expect(await oldPhone.getIndex()).toBeNull();
     expect(await oldPhone.listInbox()).toEqual([]);
+  });
+
+  it("makes a new code: a delete that works leaves nothing pending", async () => {
+    const relay = fakeRelay();
+    const vault = await vaultWith({ "People/Ann.md": "Ann" });
+    const { syncer, data, lastSaved } = engine(vault, relay.http);
+    await syncer.upload();
+    await syncer.replaceCode(newCode());
+    expect(data.pendingClears).toEqual([]);
+    expect(data.status.clearError).toBeNull();
+    expect(loadData(lastSaved()).pendingClears).toEqual([]);
+  });
+
+  it("makes a new code: a failed delete stays pending, is saved, and is retried and cleared on the next sync", async () => {
+    const relay = fakeRelay();
+    const vault = await vaultWith({ "People/Ann.md": "Ann" });
+    const { syncer, data, lastSaved } = engine(vault, relay.http);
+    await syncer.upload();
+    const first = data.code;
+    const firstRoom = (await deriveKeys(first)).room;
+    relay.state.failRoomDelete = true;
+    await syncer.replaceCode(newCode());
+    expect(data.pendingClears).toEqual([{ code: first, relayUrl: ORIGIN }]);
+    expect(data.status.clearError).toContain("not cleared yet");
+    expect(relay.rooms.has(firstRoom)).toBe(true);
+    // Saved to disk, so a restart still knows.
+    expect(loadData(lastSaved()).pendingClears).toEqual([{ code: first, relayUrl: ORIGIN }]);
+
+    // A second new code while the relay still fails does not forget the first old code.
+    const second = data.code;
+    const secondRoom = (await deriveKeys(second)).room;
+    await syncer.replaceCode(newCode());
+    expect(data.pendingClears.map((c) => c.code)).toEqual([first, second]);
+
+    // A meeting note sent to an old code meanwhile is saved before its room goes.
+    await mailbox(ORIGIN, await deriveKeys(first), relay.http).postNote(note("Meetings/Late.md", "late"));
+    relay.state.failRoomDelete = false;
+    await syncer.syncNow();
+    expect(data.pendingClears).toEqual([]);
+    expect(data.status.clearError).toBeNull();
+    expect(relay.rooms.has(firstRoom)).toBe(false);
+    expect(relay.rooms.has(secondRoom)).toBe(false);
+    expect(vault.text("Meetings/Late.md")).toBe("late");
+    expect(loadData(lastSaved()).pendingClears).toEqual([]);
+  });
+
+  it("makes a new code: a note the old code cannot open does not keep the old room pending", async () => {
+    const relay = fakeRelay();
+    const vault = await vaultWith({ "People/Ann.md": "Ann" });
+    const { syncer, data } = engine(vault, relay.http);
+    await syncer.upload();
+    const oldRoom = (await deriveKeys(data.code)).room;
+    await mailbox(ORIGIN, await deriveKeys(data.code), relay.http).postNote(note("Meetings/Late.md", "late"));
+    // A blob of a future mailbox version: it never opens with this plugin.
+    relay.rooms.get(oldRoom)!.inbox.push({ id: "future", body: new Uint8Array(64).fill(9), at: 0 });
+    await syncer.replaceCode(newCode());
+    expect(vault.text("Meetings/Late.md")).toBe("late");
+    expect(relay.rooms.has(oldRoom)).toBe(false);
+    expect(data.pendingClears).toEqual([]);
+    expect(data.status.clearError).toBeNull();
+  });
+
+  it("makes a new code: an old room another code holds counts as cleared", async () => {
+    const relay = fakeRelay();
+    const vault = await vaultWith({ "People/Ann.md": "Ann" });
+    const { syncer, data } = engine(vault, relay.http);
+    await syncer.upload();
+    const oldRoom = (await deriveKeys(data.code)).room;
+    relay.rooms.get(oldRoom)!.auth = "someone-else";
+    await syncer.replaceCode(newCode());
+    expect(relay.rooms.has(oldRoom)).toBe(true);
+    expect(data.pendingClears).toEqual([]);
+    expect(data.status.clearError).toBeNull();
   });
 });

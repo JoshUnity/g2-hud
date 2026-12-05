@@ -60,6 +60,7 @@ export function statusLines(data: PluginData, now: number): { text: string; prob
   });
   if (s.uploadError) lines.push({ text: s.uploadError, problem: true });
   if (s.inboxError) lines.push({ text: s.inboxError, problem: true });
+  if (s.clearError) lines.push({ text: s.clearError, problem: true });
   return lines;
 }
 

@@ -90,7 +90,11 @@ export default class AnswersForG2 extends Plugin {
 
   async makeNewCode(): Promise<void> {
     await this.syncer.replaceCode(newCode());
-    new Notice("New pairing code made. Type it in Answers on your phone.");
+    new Notice(
+      this.data.pendingClears.length === 0
+        ? "New pairing code made. Type it in Answers on your phone."
+        : "New pairing code made, but the mailbox of the old code is not cleared yet. It is tried again at the next sync. Type the new code in Answers on your phone.",
+    );
   }
 
   private showStatus(): void {
@@ -98,7 +102,7 @@ export default class AnswersForG2 extends Plugin {
     const el = this.statusBar;
     if (!el) return;
     const s = this.data.status;
-    const problem = s.uploadError ?? s.inboxError;
+    const problem = s.uploadError ?? s.inboxError ?? s.clearError;
     el.empty();
     el.createSpan({ text: "G2" });
     if (problem) {

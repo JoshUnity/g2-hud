@@ -7,23 +7,33 @@ type Room = { auth: string; index?: Uint8Array; inbox: { id: string; body: Uint8
 
 /**
  * A relay in memory with the HTTP API of src/core/mailbox.ts: rooms claimed by the first bearer, 403 for another,
- * 404 for no index. `down` makes every call fail like a phone with no network. Every call is recorded.
+ * 404 for no index. `down` makes every call fail like a phone with no network; `failRoomDelete` makes
+ * `DELETE /v1/rooms/{room}` answer 500. Every call is recorded.
  */
 export function fakeRelay() {
   const rooms = new Map<string, Room>();
   const calls: { method: string; path: string }[] = [];
   let ids = 0;
-  const state = { down: false };
+  const state = { down: false, failRoomDelete: false };
   const reply = (status: number, body: Uint8Array | string = new Uint8Array()) => ({ status, body: typeof body === "string" ? new TextEncoder().encode(body) : body });
 
   const http: MailboxHttp = async ({ method, url, headers, body }) => {
     const path = new URL(url).pathname;
     calls.push({ method, path });
     if (state.down) throw new TypeError("Failed to fetch");
+    const auth = (headers.Authorization ?? "").replace(/^Bearer /, "");
+    const whole = /^\/v1\/rooms\/([0-9a-f]{32})$/.exec(path);
+    if (whole) {
+      if (method !== "DELETE") return reply(405);
+      const room = rooms.get(whole[1]!);
+      if (room && room.auth !== auth) return reply(403, '{"error":"This room belongs to another code."}');
+      if (state.failRoomDelete) return reply(500, '{"error":"Storage failed."}');
+      rooms.delete(whole[1]!);
+      return reply(204);
+    }
     const m = /^\/v1\/rooms\/([0-9a-f]{32})\/(index|inbox)(?:\/([A-Za-z0-9_-]+))?$/.exec(path);
     if (!m) return reply(404);
     const [, id, kind, item] = m;
-    const auth = (headers.Authorization ?? "").replace(/^Bearer /, "");
     let room = rooms.get(id!);
     if (!room) rooms.set(id!, (room = { auth, inbox: [] }));
     else if (room.auth !== auth) return reply(403, '{"error":"This room belongs to another code."}');
