@@ -154,7 +154,13 @@ export async function open<T>(keys: MailboxKeys, kind: Kind, blob: Uint8Array, s
   } catch {
     throw new MailboxError("The mailbox data does not open with this code.");
   }
-  const json: unknown = JSON.parse(new TextDecoder().decode(await pipe(clear, new DecompressionStream("gzip"))));
+  // A blob that decrypts but is not gzip or not JSON (a newer or broken writer) is unreadable data, not a crash.
+  let json: unknown;
+  try {
+    json = JSON.parse(new TextDecoder().decode(await pipe(clear, new DecompressionStream("gzip"))));
+  } catch {
+    throw new MailboxError("The mailbox holds data this version cannot read.");
+  }
   const parsed = schema.safeParse(json);
   if (!parsed.success) throw new MailboxError("The mailbox holds data this version cannot read.");
   return parsed.data;
