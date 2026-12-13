@@ -26,6 +26,10 @@ describe("pack manifests", () => {
     for (const app of APPS) expect(whitelists(read(app))).toEqual([["http://192.0.2.1:5173"]]);
   });
 
+  it("lets the store packages of Sky and Around call airplanes.live, by its https origin only", () => {
+    for (const app of ["sky", "around"]) expect(STORE_APPS[app]?.whitelist).toContain("https://api.airplanes.live");
+  });
+
   it("sets every network whitelist to HUD_ORIGIN and leaves the rest alone", () => {
     for (const app of APPS) {
       const manifest = read(app);
