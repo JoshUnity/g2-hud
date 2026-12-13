@@ -138,7 +138,11 @@ describe("airplanes.live", () => {
     expect(planes.map((p) => p.id)).toEqual(["a1b2c3", "a7f8a9"]);
     const call = f.calls[0]!;
     expect(call.url).toBe(`${AIRPLANES_LIVE_ORIGIN}/v2/point/40.7000/-73.9000/35`);
-    expect(call.headers[AIRPLANES_LIVE_KEY_HEADER]).toBe(airplanesLiveKeyValue(KEY));
+    // Evidence: the CORS allow-headers of api.airplanes.live (13 Dec 2026) list X-API-Key only.
+    expect(AIRPLANES_LIVE_KEY_HEADER).toBe("X-API-Key");
+    expect(call.headers["X-API-Key"]).toBe(KEY);
+    expect(airplanesLiveKeyValue(`  ${KEY} `)).toBe(KEY);
+    expect(Object.keys(call.headers).map((k) => k.toLowerCase())).not.toContain("authorization");
   });
 
   it("keeps the key out of the URL", async () => {
@@ -150,8 +154,14 @@ describe("airplanes.live", () => {
   it("is chosen by aircraftProvider, with the key trimmed", async () => {
     const f = fakeFetch(() => ok(storeFixture("adsbx-rapidapi.json")));
     await aircraftProvider({ provider: "airplanes-live", key: `  ${KEY}  ` }, f).fetchAircraft(LONDON, 999);
-    expect(f.calls[0]!.headers[AIRPLANES_LIVE_KEY_HEADER]).toBe(airplanesLiveKeyValue(KEY));
+    expect(f.calls[0]!.headers["X-API-Key"]).toBe(KEY);
     expect(f.calls[0]!.url).toMatch(/\/250$/);
+  });
+
+  it("tells the user in plain words when the key is refused or the credits are gone", () => {
+    expect(describeError(new HttpError(403, "HTTP 403 from api.airplanes.live"), "Flight data")).toBe("Flight data key was refused. Check it on your phone.");
+    expect(describeError(new HttpError(401, "HTTP 401 from api.airplanes.live"), "Flight data")).toBe("Flight data key was refused. Check it on your phone.");
+    expect(describeError(new HttpError(429, "HTTP 429 from api.airplanes.live"), "Flight data")).toBe("Too many flight data requests. Waiting.");
   });
 
   it("never puts the key in an error text or a log line", async () => {

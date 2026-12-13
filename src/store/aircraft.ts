@@ -191,12 +191,15 @@ export function airlabs(fetchFn: Fetch, key: string): AircraftProvider {
 
 export const AIRPLANES_LIVE_ORIGIN = "https://api.airplanes.live";
 /**
- * HOW THE KEY IS SENT. UNVERIFIED: the airplanes.live API docs could not be read when this was written
- * (airplanes.live/api-guide answered 403). Change only these two lines if the documented form differs.
+ * HOW THE KEY IS SENT: the raw key in the `X-API-Key` header, never in the URL.
+ * Source: the CORS preflight of api.airplanes.live, checked 13 Dec 2026. It answers
+ * `access-control-allow-headers: X-API-Key` and nothing else, so a browser or WebView can send no other
+ * credential header ("Authorization" would fail the preflight). A GET with no key answers 403.
  * The answer format is the same v2 format as ADS-B Exchange, so the parser is shared.
+ * A refused key (401/403) and a used-up quota (402/429) reach the user through describeError.
  */
-export const AIRPLANES_LIVE_KEY_HEADER = "Authorization";
-export const airplanesLiveKeyValue = (key: string): string => `Bearer ${key}`;
+export const AIRPLANES_LIVE_KEY_HEADER = "X-API-Key";
+export const airplanesLiveKeyValue = (key: string): string => key.trim();
 
 export function airplanesLive(fetchFn: Fetch, key: string): AircraftProvider {
   return {
