@@ -1,9 +1,13 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { HttpError } from "../server/open/http";
 import { MapProvider, tileKey, type Tile } from "../server/open/maptile";
 import {
   AIRCRAFT_INTERVAL_MS,
+  AIRPLANES_LIVE_KEY_HEADER,
+  AIRPLANES_LIVE_ORIGIN,
   SOURCE_NAMES,
+  airplanesLive,
+  airplanesLiveKeyValue,
   adsbxRapid,
   aircraftProvider,
   airlabs,
@@ -122,6 +126,56 @@ describe("AirLabs", () => {
     expect(sLat).toBeLessThan(nLat);
     expect(sLon).toBeLessThan(nLon);
     expect(Object.keys(f.calls[0]!.headers).map((k) => k.toLowerCase())).not.toContain("authorization");
+  });
+});
+
+describe("airplanes.live", () => {
+  const KEY = "AL-SECRET-123";
+
+  it("asks the point endpoint, reads the v2 answer, and sends the key in the one header the constants name", async () => {
+    const f = fakeFetch(() => ok(storeFixture("adsbx-rapidapi.json")));
+    const planes = await airplanesLive(f, KEY).fetchAircraft({ lat: 40.7, lon: -73.9 }, 35);
+    expect(planes.map((p) => p.id)).toEqual(["a1b2c3", "a7f8a9"]);
+    const call = f.calls[0]!;
+    expect(call.url).toBe(`${AIRPLANES_LIVE_ORIGIN}/v2/point/40.7000/-73.9000/35`);
+    // Evidence: the CORS allow-headers of api.airplanes.live (13 Dec 2026) list X-API-Key only.
+    expect(AIRPLANES_LIVE_KEY_HEADER).toBe("X-API-Key");
+    expect(call.headers["X-API-Key"]).toBe(KEY);
+    expect(airplanesLiveKeyValue(`  ${KEY} `)).toBe(KEY);
+    expect(Object.keys(call.headers).map((k) => k.toLowerCase())).not.toContain("authorization");
+  });
+
+  it("keeps the key out of the URL", async () => {
+    const f = fakeFetch(() => ok(storeFixture("adsbx-rapidapi.json")));
+    await airplanesLive(f, KEY).fetchAircraft(LONDON, 35);
+    expect(f.calls[0]!.url).not.toContain(KEY);
+  });
+
+  it("is chosen by aircraftProvider, with the key trimmed", async () => {
+    const f = fakeFetch(() => ok(storeFixture("adsbx-rapidapi.json")));
+    await aircraftProvider({ provider: "airplanes-live", key: `  ${KEY}  ` }, f).fetchAircraft(LONDON, 999);
+    expect(f.calls[0]!.headers["X-API-Key"]).toBe(KEY);
+    expect(f.calls[0]!.url).toMatch(/\/250$/);
+  });
+
+  it("tells the user in plain words when the key is refused or the credits are gone", () => {
+    expect(describeError(new HttpError(403, "HTTP 403 from api.airplanes.live"), "Flight data")).toBe("Flight data key was refused. Check it on your phone.");
+    expect(describeError(new HttpError(401, "HTTP 401 from api.airplanes.live"), "Flight data")).toBe("Flight data key was refused. Check it on your phone.");
+    expect(describeError(new HttpError(429, "HTTP 429 from api.airplanes.live"), "Flight data")).toBe("Too many flight data requests. Waiting.");
+  });
+
+  it("never puts the key in an error text or a log line", async () => {
+    const spies = (["log", "info", "warn", "error", "debug"] as const).map((m) => vi.spyOn(console, m).mockImplementation(() => {}));
+    try {
+      const f = fakeFetch(() => status(401));
+      const error = await airplanesLive(f, KEY).fetchAircraft(LONDON, 35).catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(HttpError);
+      expect(String((error as Error).message)).not.toContain(KEY);
+      expect(describeError(error, "Flight data")).not.toContain(KEY);
+      for (const s of spies) expect(JSON.stringify(s.mock.calls)).not.toContain(KEY);
+    } finally {
+      for (const s of spies) s.mockRestore();
+    }
   });
 });
 

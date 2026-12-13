@@ -15,6 +15,7 @@ const PROVIDER_GUIDES: Record<string, Guide> = {
   fr24: { text: "Flightradar24 API. Make an account, then create a key in the API area.", linkLabel: "fr24api.flightradar24.com", href: "https://fr24api.flightradar24.com/" },
   "adsbx-rapidapi": { text: "ADS-B Exchange on RapidAPI. Subscribe to a plan, then copy your RapidAPI key.", linkLabel: "rapidapi.com/adsbx", href: "https://rapidapi.com/adsbx/api/adsbexchange-com1" },
   airlabs: { text: "AirLabs. Sign up, then copy the API key from your dashboard.", linkLabel: "airlabs.co", href: "https://airlabs.co/" },
+  "airplanes-live": { text: "airplanes.live. Get an API key from airplanes.live, then paste it here.", linkLabel: "airplanes.live", href: "https://airplanes.live/" },
 };
 
 const aircraftFields = (): Field[] => [
@@ -29,6 +30,7 @@ const aircraftFields = (): Field[] => [
       { value: "fr24", label: "Flightradar24" },
       { value: "adsbx-rapidapi", label: "ADS-B Exchange" },
       { value: "airlabs", label: "AirLabs" },
+      { value: "airplanes-live", label: "airplanes.live" },
     ],
   },
   { id: "key", label: "API key", kind: "secret", path: ["aircraft", "key"], required: true, maxLength: 512, placeholder: "Paste your key" },

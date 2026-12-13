@@ -62,6 +62,7 @@ const FLIGHT_ORIGINS = [
   "https://fr24api.flightradar24.com",
   "https://adsbexchange-com1.p.rapidapi.com",
   "https://airlabs.co",
+  "https://api.airplanes.live",
 ];
 const CLAUDE_ORIGINS = ["https://api.anthropic.com", "https://api.groq.com", "https://api.openai.com", "https://api.github.com"];
 export const STORE_APPS = {

@@ -10,10 +10,10 @@ import type { AircraftSettings } from "./settings";
  */
 
 /** The least time between two requests, per provider. These services bill by the call, so 10 s while the app is live. */
-export const AIRCRAFT_INTERVAL_MS = { fr24: 10_000, "adsbx-rapidapi": 10_000, airlabs: 10_000 } as const satisfies Record<AircraftSettings["provider"], number>;
+export const AIRCRAFT_INTERVAL_MS = { fr24: 10_000, "adsbx-rapidapi": 10_000, airlabs: 10_000, "airplanes-live": 10_000 } as const satisfies Record<AircraftSettings["provider"], number>;
 
 /** What `Osint.aircraftSource` says for each provider (at most 24 characters). */
-export const SOURCE_NAMES = { fr24: "flightradar24", "adsbx-rapidapi": "adsbexchange", airlabs: "airlabs" } as const satisfies Record<AircraftSettings["provider"], string>;
+export const SOURCE_NAMES = { fr24: "flightradar24", "adsbx-rapidapi": "adsbexchange", airlabs: "airlabs", "airplanes-live": "airplanes.live" } as const satisfies Record<AircraftSettings["provider"], string>;
 
 const KM_PER_NM = 1.852;
 const M_TO_FT = 3.28084;
@@ -187,6 +187,32 @@ export function airlabs(fetchFn: Fetch, key: string): AircraftProvider {
   };
 }
 
+// ---- airplanes.live ---------------------------------------------------------------------
+
+export const AIRPLANES_LIVE_ORIGIN = "https://api.airplanes.live";
+/**
+ * HOW THE KEY IS SENT: the raw key in the `X-API-Key` header, never in the URL.
+ * Source: the CORS preflight of api.airplanes.live, checked 13 Dec 2026. It answers
+ * `access-control-allow-headers: X-API-Key` and nothing else, so a browser or WebView can send no other
+ * credential header ("Authorization" would fail the preflight). A GET with no key answers 403.
+ * The answer format is the same v2 format as ADS-B Exchange, so the parser is shared.
+ * A refused key (401/403) and a used-up quota (402/429) reach the user through describeError.
+ */
+export const AIRPLANES_LIVE_KEY_HEADER = "X-API-Key";
+export const airplanesLiveKeyValue = (key: string): string => key.trim();
+
+export function airplanesLive(fetchFn: Fetch, key: string): AircraftProvider {
+  return {
+    name: SOURCE_NAMES["airplanes-live"],
+    minIntervalMs: AIRCRAFT_INTERVAL_MS["airplanes-live"],
+    async fetchAircraft(centre, radiusNm) {
+      // The service allows up to 250 nm.
+      const url = `${AIRPLANES_LIVE_ORIGIN}/v2/point/${fix(centre.lat)}/${fix(centre.lon)}/${Math.min(250, Math.round(radiusNm))}`;
+      return parseAdsbx(await getJson(fetchFn, url, { headers: { [AIRPLANES_LIVE_KEY_HEADER]: airplanesLiveKeyValue(key) }, timeoutMs: 10_000 }));
+    },
+  };
+}
+
 // ---- Choosing -------------------------------------------------------------------------
 
 export function aircraftProvider(settings: AircraftSettings, fetchFn: Fetch): AircraftProvider {
@@ -198,6 +224,8 @@ export function aircraftProvider(settings: AircraftSettings, fetchFn: Fetch): Ai
       return adsbxRapid(fetchFn, key);
     case "airlabs":
       return airlabs(fetchFn, key);
+    case "airplanes-live":
+      return airplanesLive(fetchFn, key);
   }
 }
 

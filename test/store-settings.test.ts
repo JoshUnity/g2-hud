@@ -38,6 +38,22 @@ describe("settings storage", () => {
     expect(await loadSettings(storage, app)).toEqual(FULL[app]);
   });
 
+  it("stores an airplanes.live key in the device storage only, and reads it back", async () => {
+    const storage = memoryStorage();
+    const saved = { aircraft: { provider: "airplanes-live" as const, key: "  AL-KEY-1  " } };
+    await saveSettings(storage, "sky", saved);
+    expect(await loadSettings(storage, "sky")).toEqual({ aircraft: { provider: "airplanes-live", key: "AL-KEY-1" } });
+    expect(isReady("sky", await loadSettings(storage, "sky"))).toBe(true);
+  });
+
+  it("clears an airplanes.live key when the settings are saved without it", async () => {
+    const storage = memoryStorage();
+    await saveSettings(storage, "sky", { aircraft: { provider: "airplanes-live", key: "AL-KEY-1" } });
+    await saveSettings(storage, "sky", {});
+    expect([...storage.data.values()].join("")).not.toContain("AL-KEY-1");
+    expect(isReady("sky", await loadSettings(storage, "sky"))).toBe(false);
+  });
+
   it("keeps the apps apart", async () => {
     const storage = memoryStorage();
     await saveSettings(storage, "sky", FULL.sky);

@@ -16,7 +16,7 @@ export const APP_TITLES: Record<AppName, string> = { answers: "Answers", around:
 const Key = z.string().trim().max(512);
 const Name = z.string().trim().max(80);
 
-export const AIRCRAFT_PROVIDERS = ["fr24", "adsbx-rapidapi", "airlabs"] as const;
+export const AIRCRAFT_PROVIDERS = ["fr24", "adsbx-rapidapi", "airlabs", "airplanes-live"] as const;
 export const AircraftSchema = z.object({ provider: z.enum(AIRCRAFT_PROVIDERS), key: Key });
 export type AircraftSettings = z.infer<typeof AircraftSchema>;
 
